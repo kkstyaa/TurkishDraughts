@@ -98,9 +98,11 @@ public partial class MainWindow : Window
         var playerName = _game.CurrentPlayer == PieceColor.White ? "белые" : "чёрные";
         StatusText.Text = _game.IsGameOver
             ? $"Победили {(_game.Winner == PieceColor.White ? "белые" : "чёрные")}!"
-            : _selected is not null && _legalMoves.Count == 0
-                ? "У этой шашки нет доступных ходов — выбери другую"
-                : $"Ход: {playerName} · Ходов: {_game.History.Count}";
+            : _game.ForcedCapturePosition is not null
+                ? "Продолжай взятие этой же шашкой!"
+                : _selected is not null && _legalMoves.Count == 0
+                    ? "У этой шашки нет доступных ходов — выбери другую"
+                    : $"Ход: {playerName} · Ходов: {_game.History.Count}";
         HistoryList.ItemsSource = _game.History.Select(move =>
             $"{move.Number}. {(move.Player == PieceColor.White ? "Белые" : "Чёрные")}: " +
             $"{CellName(move.From)} → {CellName(move.To)}" +
@@ -130,6 +132,11 @@ public partial class MainWindow : Window
             if (!_game.TryMove(from, position, out var error))
                 MessageBox.Show(error ?? "Не удалось выполнить ход.", "Ход",
                     MessageBoxButton.OK, MessageBoxImage.Information);
+            if (_game.ForcedCapturePosition is { } forcedPosition)
+            {
+                _selected = forcedPosition;
+                _legalMoves = _game.GetLegalMoves(forcedPosition);
+            }
             RenderBoard();
             if (_game.IsGameOver)
                 MessageBox.Show(
