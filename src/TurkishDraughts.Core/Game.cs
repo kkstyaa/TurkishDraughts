@@ -15,7 +15,7 @@ public sealed class Game
 
     public Board Board { get; private set; }
     public PieceColor CurrentPlayer { get; private set; }
-    public bool IsGameOver => !Board.Pieces.Any(item => item.Piece.Color == CurrentPlayer) ||
+    public bool IsGameOver => !Board.Pieces.Any(item => item.Piece.Color != CurrentPlayer) ||
         !Board.Pieces.Any(item => item.Piece.Color == CurrentPlayer &&
             GetLegalMoves(item.Position).Count > 0);
     public PieceColor? Winner => IsGameOver
