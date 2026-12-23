@@ -78,6 +78,35 @@ public sealed class GameTests
     }
 
     [Fact]
+    public void GameEndsAndDeclaresWinner_WhenOpponentHasNoPieces()
+    {
+        var game = new Game();
+        var path = Path.Combine(Path.GetTempPath(), $"draughts-win-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            var json = """
+            {
+              "CurrentPlayer": 0,
+              "Pieces": [
+                { "Row": 4, "Column": 0, "Color": 0, "IsKing": false }
+              ],
+              "History": []
+            }
+            """;
+            File.WriteAllText(path, json);
+            game.LoadFromFile(path);
+
+            Assert.True(game.IsGameOver);
+            Assert.Equal(PieceColor.Black, game.Winner);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Reset_ClearsHistoryAndRestoresInitialTurn()
     {
         var game = new Game();
