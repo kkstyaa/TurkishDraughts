@@ -6,6 +6,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TurkishDraughts.Core", "src
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TurkishDraughts.Wpf", "src\TurkishDraughts.Wpf\TurkishDraughts.Wpf.csproj", "{9C4F6B02-21C6-4B12-9D8F-3BAB4E3E2B22}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TurkishDraughts.Tests", "tests\TurkishDraughts.Tests\TurkishDraughts.Tests.csproj", "{AD507C13-32D7-4C23-AE90-4CBC5F4F3C33}"
+EndProject
 Global
     GlobalSection(SolutionConfigurationPlatforms) = preSolution
         Debug|Any CPU = Debug|Any CPU
@@ -20,5 +22,9 @@ Global
         {9C4F6B02-21C6-4B12-9D8F-3BAB4E3E2B22}.Debug|Any CPU.Build.0 = Debug|Any CPU
         {9C4F6B02-21C6-4B12-9D8F-3BAB4E3E2B22}.Release|Any CPU.ActiveCfg = Release|Any CPU
         {9C4F6B02-21C6-4B12-9D8F-3BAB4E3E2B22}.Release|Any CPU.Build.0 = Release|Any CPU
+        {AD507C13-32D7-4C23-AE90-4CBC5F4F3C33}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+        {AD507C13-32D7-4C23-AE90-4CBC5F4F3C33}.Debug|Any CPU.Build.0 = Debug|Any CPU
+        {AD507C13-32D7-4C23-AE90-4CBC5F4F3C33}.Release|Any CPU.ActiveCfg = Release|Any CPU
+        {AD507C13-32D7-4C23-AE90-4CBC5F4F3C33}.Release|Any CPU.Build.0 = Release|Any CPU
     EndGlobalSection
 EndGlobal
