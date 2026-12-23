@@ -103,10 +103,7 @@ public partial class MainWindow : Window
                 : _selected is not null && _legalMoves.Count == 0
                     ? "У этой шашки нет доступных ходов — выбери другую"
                     : $"Ход: {playerName} · Ходов: {_game.History.Count}";
-        HistoryList.ItemsSource = _game.History.Select(move =>
-            $"{move.Number}. {(move.Player == PieceColor.White ? "Белые" : "Чёрные")}: " +
-            $"{CellName(move.From)} → {CellName(move.To)}" +
-            (move.Captured is null ? "" : " (взятие)")).ToList();
+        HistoryList.ItemsSource = BuildHistoryEntries(_game.History);
         if (HistoryList.Items.Count > 0) HistoryList.ScrollIntoView(HistoryList.Items[^1]);
     }
 
@@ -169,6 +166,44 @@ public partial class MainWindow : Window
         _selected = null;
         _legalMoves = [];
         _game.Reset();
+    }
+
+    private static List<string> BuildHistoryEntries(IReadOnlyList<MoveRecord> history)
+    {
+        var entries = new List<string>();
+        var index = 0;
+        var turnNumber = 1;
+
+        while (index < history.Count)
+        {
+            var first = history[index];
+            var player = first.Player;
+            var destinations = new List<Position> { first.From, first.To };
+            var captures = first.Captured is null ? 0 : 1;
+            index++;
+
+            // Несколько записей одного игрока подряд означают продолжение
+            // обязательного цепного взятия одной и той же шашкой.
+            while (index < history.Count &&
+                   history[index].Player == player &&
+                   history[index - 1].To == history[index].From &&
+                   history[index - 1].Captured is not null)
+            {
+                destinations.Add(history[index].To);
+                if (history[index].Captured is not null)
+                    captures++;
+                index++;
+            }
+
+            var route = string.Join(" → ", destinations.Select(CellName));
+            var description = captures > 0
+                ? $" (взятий: {captures})"
+                : "";
+            entries.Add($"{turnNumber}. {(player == PieceColor.White ? "Белые" : "Чёрные")}: {route}{description}");
+            turnNumber++;
+        }
+
+        return entries;
     }
 
     private static string CellName(Position position) =>
