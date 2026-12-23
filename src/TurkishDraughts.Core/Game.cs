@@ -21,7 +21,6 @@ public sealed class Game
         for (var row = 1; row <= 2; row++)
         for (var column = 0; column < Board.Size; column++)
             Board[new Position(row, column)] = new Piece(PieceColor.Black);
-
         for (var row = 5; row <= 6; row++)
         for (var column = 0; column < Board.Size; column++)
             Board[new Position(row, column)] = new Piece(PieceColor.White);
@@ -33,25 +32,24 @@ public sealed class Game
 
     public IReadOnlyList<Position> GetLegalMoves(Position from)
     {
-        if (!from.IsInside || Board[from] is not { } piece ||
-            piece.Color != CurrentPlayer)
+        if (!from.IsInside || Board[from] is not { } piece || piece.Color != CurrentPlayer)
             return [];
 
-        var captures = GetCaptures(from, piece).ToArray();
-        if (captures.Length > 0)
-            return captures;
-
-        if (HasAnyCapture(CurrentPlayer))
-            return [];
+        var captures = GetCaptures(from, piece);
+        if (captures.Count > 0) return captures;
+        if (HasAnyCapture(CurrentPlayer)) return [];
 
         var moves = new List<Position>();
-        foreach (var (dr, dc) in Directions(piece, forCapture: false))
+        foreach (var (dr, dc) in Directions(piece))
         {
-            var target = new Position(from.Row + dr, from.Column + dc);
-            if (target.IsInside && Board[target] is null)
-                moves.Add(target);
+            var next = new Position(from.Row + dr, from.Column + dc);
+            while (next.IsInside && Board[next] is null)
+            {
+                moves.Add(next);
+                if (!piece.IsKing) break;
+                next = new Position(next.Row + dr, next.Column + dc);
+            }
         }
-
         return moves;
     }
 
@@ -64,70 +62,98 @@ public sealed class Game
             return false;
         }
 
-        var legalMoves = GetLegalMoves(from);
-        if (!legalMoves.Contains(to))
+        if (!GetLegalMoves(from).Contains(to))
         {
             error = "Недопустимый ход или взятие.";
             return false;
         }
 
         var piece = Board[from]!;
-        Position? captured = null;
-        var distance = Math.Abs(to.Row - from.Row) +
-                       Math.Abs(to.Column - from.Column);
-        if (distance == 2)
-        {
-            captured = new Position((from.Row + to.Row) / 2,
-                                    (from.Column + to.Column) / 2);
-            Board[captured.Value] = null;
-        }
+        Position? captured = FindCapturedPosition(from, to, piece);
+        if (captured is { } capturedPosition) Board[capturedPosition] = null;
 
         Board[to] = piece;
         Board[from] = null;
-
         if (!piece.IsKing &&
             ((piece.Color == PieceColor.White && to.Row == 0) ||
              (piece.Color == PieceColor.Black && to.Row == Board.Size - 1)))
             piece.IsKing = true;
 
         _history.Add(new MoveRecord(_history.Count + 1, CurrentPlayer,
-                                    from, to, captured, DateTimeOffset.UtcNow));
-        CurrentPlayer = CurrentPlayer == PieceColor.White
-            ? PieceColor.Black : PieceColor.White;
+            from, to, captured, DateTimeOffset.UtcNow));
+        CurrentPlayer = CurrentPlayer == PieceColor.White ? PieceColor.Black : PieceColor.White;
         StateChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
+    private Position? FindCapturedPosition(Position from, Position to, Piece piece)
+    {
+        var dr = Math.Sign(to.Row - from.Row);
+        var dc = Math.Sign(to.Column - from.Column);
+        if (dr != 0 && dc != 0) return null;
+        var row = from.Row + dr;
+        var column = from.Column + dc;
+        while (row != to.Row || column != to.Column)
+        {
+            var position = new Position(row, column);
+            if (Board[position] is { } found && found.Color != piece.Color)
+                return position;
+            row += dr;
+            column += dc;
+        }
+        return null;
+    }
+
     private bool HasAnyCapture(PieceColor color) =>
         Board.Pieces.Any(item => item.Piece.Color == color &&
-                                 GetCaptures(item.Position, item.Piece).Count > 0);
+            GetCaptures(item.Position, item.Piece).Count > 0);
 
     private List<Position> GetCaptures(Position from, Piece piece)
     {
         var result = new List<Position>();
-        foreach (var (dr, dc) in Directions(piece, forCapture: true))
+        foreach (var (dr, dc) in Directions(piece))
         {
-            var adjacent = new Position(from.Row + dr, from.Column + dc);
-            var landing = new Position(from.Row + 2 * dr, from.Column + 2 * dc);
-            if (!adjacent.IsInside || !landing.IsInside)
-                continue;
+            var row = from.Row + dr;
+            var column = from.Column + dc;
 
-            if (Board[adjacent] is { } enemy &&
-                enemy.Color != piece.Color && Board[landing] is null)
-                result.Add(landing);
+            if (!piece.IsKing)
+            {
+                var enemyPosition = new Position(row, column);
+                var landing = new Position(row + dr, column + dc);
+                if (enemyPosition.IsInside && landing.IsInside &&
+                    Board[enemyPosition] is { } enemy && enemy.Color != piece.Color &&
+                    Board[landing] is null)
+                    result.Add(landing);
+                continue;
+            }
+
+            Position? enemyFound = null;
+            while (new Position(row, column).IsInside)
+            {
+                var current = new Position(row, column);
+                if (Board[current] is { } occupant)
+                {
+                    if (enemyFound is not null || occupant.Color == piece.Color)
+                        break;
+                    enemyFound = current;
+                }
+                else if (enemyFound is not null)
+                {
+                    result.Add(current);
+                }
+                row += dr;
+                column += dc;
+            }
         }
         return result;
     }
 
-    private static IEnumerable<(int Row, int Column)> Directions(
-        Piece piece, bool forCapture)
+    private static IEnumerable<(int Row, int Column)> Directions(Piece piece)
     {
         if (piece.IsKing)
         {
-            yield return (-1, 0);
-            yield return (1, 0);
-            yield return (0, -1);
-            yield return (0, 1);
+            yield return (-1, 0); yield return (1, 0);
+            yield return (0, -1); yield return (0, 1);
             yield break;
         }
 
