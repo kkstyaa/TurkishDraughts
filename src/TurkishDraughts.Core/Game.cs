@@ -15,6 +15,7 @@ public sealed class Game
 
     public Board Board { get; private set; }
     public PieceColor CurrentPlayer { get; private set; }
+    public Position? ForcedCapturePosition { get; private set; }
     public bool IsGameOver => !Board.Pieces.Any(item => item.Piece.Color != CurrentPlayer) ||
         !Board.Pieces.Any(item => item.Piece.Color == CurrentPlayer &&
             GetLegalMoves(item.Position).Count > 0);
@@ -29,6 +30,8 @@ public sealed class Game
         var state = new SavedGame
         {
             CurrentPlayer = CurrentPlayer,
+            ForcedCaptureRow = ForcedCapturePosition?.Row,
+            ForcedCaptureColumn = ForcedCapturePosition?.Column,
             Pieces = Board.Pieces.Select(item => new SavedPiece
             {
                 Row = item.Position.Row,
@@ -54,6 +57,10 @@ public sealed class Game
         foreach (var item in state.Pieces)
             Board[new Position(item.Row, item.Column)] = new Piece(item.Color, item.IsKing);
         CurrentPlayer = state.CurrentPlayer;
+        ForcedCapturePosition = state.ForcedCaptureRow is int forcedRow &&
+                                state.ForcedCaptureColumn is int forcedColumn
+            ? new Position(forcedRow, forcedColumn)
+            : null;
         _history.Clear();
         _history.AddRange(state.History.OrderBy(move => move.Number));
         StateChanged?.Invoke(this, EventArgs.Empty);
@@ -63,6 +70,8 @@ public sealed class Game
     {
         public SavedGame() { }
         public PieceColor CurrentPlayer { get; set; }
+        public int? ForcedCaptureRow { get; set; }
+        public int? ForcedCaptureColumn { get; set; }
         public List<SavedPiece> Pieces { get; set; } = [];
         public List<MoveRecord> History { get; set; } = [];
     }
@@ -87,6 +96,7 @@ public sealed class Game
             Board[new Position(row, column)] = new Piece(PieceColor.White);
 
         CurrentPlayer = PieceColor.White;
+        ForcedCapturePosition = null;
         _history.Clear();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -94,6 +104,8 @@ public sealed class Game
     public IReadOnlyList<Position> GetLegalMoves(Position from)
     {
         if (!from.IsInside || Board[from] is not { } piece || piece.Color != CurrentPlayer)
+            return [];
+        if (ForcedCapturePosition is { } forced && from != forced)
             return [];
 
         var captures = GetCaptures(from, piece);
@@ -142,7 +154,16 @@ public sealed class Game
 
         _history.Add(new MoveRecord(_history.Count + 1, CurrentPlayer,
             from, to, captured, DateTimeOffset.UtcNow));
-        CurrentPlayer = CurrentPlayer == PieceColor.White ? PieceColor.Black : PieceColor.White;
+
+        if (captured is not null && GetCaptures(to, piece).Count > 0)
+        {
+            ForcedCapturePosition = to;
+        }
+        else
+        {
+            ForcedCapturePosition = null;
+            CurrentPlayer = CurrentPlayer == PieceColor.White ? PieceColor.Black : PieceColor.White;
+        }
         StateChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
