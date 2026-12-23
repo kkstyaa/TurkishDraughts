@@ -24,6 +24,15 @@ public sealed class GameTests
     }
 
     [Fact]
+    public void WhitePiece_CanMoveSidewaysButNotBackward()
+    {
+        var game = new Game();
+
+        Assert.Contains(new Position(5, 1), game.GetLegalMoves(new Position(5, 0)));
+        Assert.DoesNotContain(new Position(6, 0), game.GetLegalMoves(new Position(5, 0)));
+    }
+
+    [Fact]
     public void SuccessfulMove_ChangesPlayerAndAddsHistory()
     {
         var game = new Game();
