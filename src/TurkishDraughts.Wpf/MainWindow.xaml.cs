@@ -96,9 +96,11 @@ public partial class MainWindow : Window
         }
 
         var playerName = _game.CurrentPlayer == PieceColor.White ? "белые" : "чёрные";
-        StatusText.Text = _selected is not null && _legalMoves.Count == 0
-            ? "У этой шашки нет доступных ходов — выбери другую"
-            : $"Ход: {playerName} · Ходов: {_game.History.Count}";
+        StatusText.Text = _game.IsGameOver
+            ? $"Победили {(_game.Winner == PieceColor.White ? "белые" : "чёрные")}!"
+            : _selected is not null && _legalMoves.Count == 0
+                ? "У этой шашки нет доступных ходов — выбери другую"
+                : $"Ход: {playerName} · Ходов: {_game.History.Count}";
         HistoryList.ItemsSource = _game.History.Select(move =>
             $"{move.Number}. {(move.Player == PieceColor.White ? "Белые" : "Чёрные")}: " +
             $"{CellName(move.From)} → {CellName(move.To)}" +
@@ -108,6 +110,9 @@ public partial class MainWindow : Window
 
     private void Cell_Click(object sender, RoutedEventArgs e)
     {
+        if (_game.IsGameOver)
+            return;
+
         if (sender is not Button { Tag: Position position })
             return;
 
@@ -126,6 +131,10 @@ public partial class MainWindow : Window
                 MessageBox.Show(error ?? "Не удалось выполнить ход.", "Ход",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             RenderBoard();
+            if (_game.IsGameOver)
+                MessageBox.Show(
+                    $"Игра окончена! Победили {(_game.Winner == PieceColor.White ? "белые" : "чёрные")}!",
+                    "Победа", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
