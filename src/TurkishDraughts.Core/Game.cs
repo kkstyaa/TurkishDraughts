@@ -1,8 +1,11 @@
+using System.Text.Json;
+
 namespace TurkishDraughts.Core;
 
 public sealed class Game
 {
     private readonly List<MoveRecord> _history = [];
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public Game()
     {
@@ -14,6 +17,56 @@ public sealed class Game
     public PieceColor CurrentPlayer { get; private set; }
     public IReadOnlyList<MoveRecord> History => _history.AsReadOnly();
     public event EventHandler? StateChanged;
+
+    public void SaveToFile(string path)
+    {
+        var state = new SavedGame
+        {
+            CurrentPlayer = CurrentPlayer,
+            Pieces = Board.Pieces.Select(item => new SavedPiece
+            {
+                Row = item.Position.Row,
+                Column = item.Position.Column,
+                Color = item.Piece.Color,
+                IsKing = item.Piece.IsKing
+            }).ToList(),
+            History = _history.ToList()
+        };
+        File.WriteAllText(path, JsonSerializer.Serialize(state, JsonOptions));
+    }
+
+    public void LoadFromFile(string path)
+    {
+        var state = JsonSerializer.Deserialize<SavedGame>(File.ReadAllText(path))
+            ?? throw new InvalidDataException("Файл сохранения пуст или повреждён.");
+        if (state.Pieces.Any(p => p.Row < 0 || p.Row >= Board.Size ||
+                                  p.Column < 0 || p.Column >= Board.Size) ||
+            state.Pieces.GroupBy(p => (p.Row, p.Column)).Any(g => g.Count() > 1))
+            throw new InvalidDataException("Некорректная расстановка фигур.");
+
+        Board.Clear();
+        foreach (var item in state.Pieces)
+            Board[new Position(item.Row, item.Column)] = new Piece(item.Color, item.IsKing);
+        CurrentPlayer = state.CurrentPlayer;
+        _history.Clear();
+        _history.AddRange(state.History.OrderBy(move => move.Number));
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private sealed class SavedGame
+    {
+        public PieceColor CurrentPlayer { get; set; }
+        public List<SavedPiece> Pieces { get; set; } = [];
+        public List<MoveRecord> History { get; set; } = [];
+    }
+
+    private sealed class SavedPiece
+    {
+        public int Row { get; set; }
+        public int Column { get; set; }
+        public PieceColor Color { get; set; }
+        public bool IsKing { get; set; }
+    }
 
     public void Reset()
     {
