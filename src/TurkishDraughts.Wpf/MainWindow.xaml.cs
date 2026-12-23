@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.Win32;
 using TurkishDraughts.Core;
 
 namespace TurkishDraughts.Wpf;
@@ -51,6 +52,11 @@ public partial class MainWindow : Window
         }
 
         StatusText.Text = $"Ход: {(_game.CurrentPlayer == PieceColor.White ? "белые" : "чёрные")} · Ходов: {_game.History.Count}";
+        HistoryList.ItemsSource = _game.History.Select(move =>
+            $"{move.Number}. {(move.Player == PieceColor.White ? "Белые" : "Чёрные")}: " +
+            $"{CellName(move.From)} → {CellName(move.To)}" +
+            (move.Captured is null ? "" : " (взятие)")).ToList();
+        if (HistoryList.Items.Count > 0) HistoryList.ScrollIntoView(HistoryList.Items[^1]);
     }
 
     private void Cell_Click(object sender, RoutedEventArgs e)
@@ -102,9 +108,50 @@ public partial class MainWindow : Window
         _game.Reset();
     }
 
+    private static string CellName(Position position) =>
+        $"{(char)('A' + position.Column)}{Board.Size - position.Row}";
+
+    private void Save_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog { Filter = "Сохранение игры (*.json)|*.json", FileName = "turkish-draughts.json" };
+        if (dialog.ShowDialog() == true)
+        {
+            try { _game.SaveToFile(dialog.FileName); }
+            catch (Exception ex) { MessageBox.Show($"Не удалось сохранить игру: {ex.Message}"); }
+        }
+    }
+
+    private void Load_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "Сохранение игры (*.json)|*.json" };
+        if (dialog.ShowDialog() == true)
+        {
+            try
+            {
+                _game.LoadFromFile(dialog.FileName);
+                _selected = null;
+                _legalMoves = [];
+                RenderBoard();
+            }
+            catch (Exception ex) { MessageBox.Show($"Не удалось загрузить игру: {ex.Message}"); }
+        }
+    }
+
     protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.F1)
+        if (Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control &&
+            e.Key == System.Windows.Input.Key.S)
+        {
+            Save_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control &&
+                 e.Key == System.Windows.Input.Key.O)
+        {
+            Load_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == System.Windows.Input.Key.F1)
         {
             MessageBox.Show(
                 "Выберите свою шашку, затем подсвеченную клетку назначения.\n" +
