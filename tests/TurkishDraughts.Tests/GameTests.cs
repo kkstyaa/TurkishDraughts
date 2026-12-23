@@ -1,3 +1,4 @@
+using Xunit;
 using TurkishDraughts.Core;
 
 namespace TurkishDraughts.Tests;
