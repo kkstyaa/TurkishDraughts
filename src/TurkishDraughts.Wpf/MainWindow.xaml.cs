@@ -39,14 +39,48 @@ public partial class MainWindow : Window
             var button = new Button
             {
                 Background = new SolidColorBrush(background),
-                BorderThickness = new Thickness(0),
-                FontSize = piece?.IsKing == true ? 25 : 30,
-                Content = piece is null ? string.Empty : piece.IsKing ? "♛" : "●",
-                Foreground = piece is null ? Brushes.Transparent :
-                    piece.Color == PieceColor.White ? Brushes.White : Brushes.Black,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(55, 45, 37)),
+                BorderThickness = new Thickness(0.5),
+                Padding = new Thickness(0),
                 Tag = position,
-                ToolTip = _legalMoves.Contains(position) ? "Допустимый ход" : null
+                ToolTip = piece is null
+                    ? (_legalMoves.Contains(position) ? "Сюда можно сходить" : null)
+                    : $"{(piece.Color == PieceColor.White ? "Белая" : "Чёрная")} шашка" +
+                      (piece.IsKing ? " — дамка" : "")
             };
+
+            if (piece is not null)
+            {
+                var pieceVisual = new Grid { Width = 56, Height = 56 };
+                var disc = new Ellipse
+                {
+                    Width = 52,
+                    Height = 52,
+                    Fill = piece.Color == PieceColor.White
+                        ? new LinearGradientBrush(Color.FromRgb(255, 255, 250), Color.FromRgb(190, 195, 199), 45)
+                        : new LinearGradientBrush(Color.FromRgb(85, 91, 101), Color.FromRgb(25, 29, 36), 45),
+                    Stroke = piece.Color == PieceColor.White
+                        ? new SolidColorBrush(Color.FromRgb(120, 124, 128))
+                        : new SolidColorBrush(Color.FromRgb(10, 12, 16)),
+                    StrokeThickness = 2
+                };
+                pieceVisual.Children.Add(disc);
+                if (piece.IsKing)
+                {
+                    pieceVisual.Children.Add(new TextBlock
+                    {
+                        Text = "♛",
+                        FontSize = 29,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = piece.Color == PieceColor.White
+                            ? new SolidColorBrush(Color.FromRgb(75, 58, 35))
+                            : Brushes.White,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    });
+                }
+                button.Content = pieceVisual;
+            }
             button.Click += Cell_Click;
             BoardGrid.Children.Add(button);
         }
