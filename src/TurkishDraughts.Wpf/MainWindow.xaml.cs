@@ -139,13 +139,13 @@ public partial class MainWindow : Window
 
     protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
     {
-        if (Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control &&
+        if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control &&
             e.Key == System.Windows.Input.Key.S)
         {
             Save_Click(this, new RoutedEventArgs());
             e.Handled = true;
         }
-        else if (Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control &&
+        else if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control &&
                  e.Key == System.Windows.Input.Key.O)
         {
             Load_Click(this, new RoutedEventArgs());
