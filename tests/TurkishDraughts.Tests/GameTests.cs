@@ -47,6 +47,30 @@ public sealed class GameTests
     }
 
     [Fact]
+    public void SaveAndLoad_RestoresBoardTurnAndHistory()
+    {
+        var game = new Game();
+        game.TryMove(new Position(5, 0), new Position(4, 0), out _);
+        var path = Path.Combine(Path.GetTempPath(), $"draughts-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            game.SaveToFile(path);
+            var restored = new Game();
+            restored.LoadFromFile(path);
+
+            Assert.Equal(PieceColor.Black, restored.CurrentPlayer);
+            Assert.Single(restored.History);
+            Assert.Null(restored.Board[new Position(5, 0)]);
+            Assert.NotNull(restored.Board[new Position(4, 0)]);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Reset_ClearsHistoryAndRestoresInitialTurn()
     {
         var game = new Game();
