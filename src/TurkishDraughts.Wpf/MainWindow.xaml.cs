@@ -23,6 +23,12 @@ public partial class MainWindow : Window
     private void RenderBoard()
     {
         BoardGrid.Children.Clear();
+        var movablePieces = _game.Board.Pieces
+            .Where(item => item.Piece.Color == _game.CurrentPlayer &&
+                           _game.GetLegalMoves(item.Position).Count > 0)
+            .Select(item => item.Position)
+            .ToHashSet();
+
         for (var row = 0; row < Board.Size; row++)
         for (var column = 0; column < Board.Size; column++)
         {
@@ -40,8 +46,11 @@ public partial class MainWindow : Window
             var button = new Button
             {
                 Background = new SolidColorBrush(background),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(55, 45, 37)),
-                BorderThickness = new Thickness(0.5),
+                BorderBrush = movablePieces.Contains(position)
+                    ? new SolidColorBrush(Color.FromRgb(255, 215, 105))
+                    : new SolidColorBrush(Color.FromRgb(55, 45, 37)),
+                BorderThickness = movablePieces.Contains(position)
+                    ? new Thickness(2.5) : new Thickness(0.5),
                 Padding = new Thickness(0),
                 Tag = position,
                 ToolTip = piece is null
@@ -86,7 +95,10 @@ public partial class MainWindow : Window
             BoardGrid.Children.Add(button);
         }
 
-        StatusText.Text = $"Ход: {(_game.CurrentPlayer == PieceColor.White ? "белые" : "чёрные")} · Ходов: {_game.History.Count}";
+        var playerName = _game.CurrentPlayer == PieceColor.White ? "белые" : "чёрные";
+        StatusText.Text = _selected is not null && _legalMoves.Count == 0
+            ? "У этой шашки нет доступных ходов — выбери другую"
+            : $"Ход: {playerName} · Ходов: {_game.History.Count}";
         HistoryList.ItemsSource = _game.History.Select(move =>
             $"{move.Number}. {(move.Player == PieceColor.White ? "Белые" : "Чёрные")}: " +
             $"{CellName(move.From)} → {CellName(move.To)}" +
