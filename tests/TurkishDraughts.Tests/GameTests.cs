@@ -107,6 +107,85 @@ public sealed class GameTests
     }
 
     [Fact]
+    public void CaptureChain_KeepsTurnAndForcesSamePieceUntilNoMoreCaptures()
+    {
+        var game = new Game();
+        var path = Path.Combine(Path.GetTempPath(), $"draughts-chain-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            var json = """
+            {
+              "CurrentPlayer": 0,
+              "Pieces": [
+                { "Row": 4, "Column": 2, "Color": 0, "IsKing": false },
+                { "Row": 3, "Column": 2, "Color": 1, "IsKing": false },
+                { "Row": 2, "Column": 3, "Color": 1, "IsKing": false },
+                { "Row": 0, "Column": 7, "Color": 1, "IsKing": false }
+              ],
+              "History": []
+            }
+            """;
+            File.WriteAllText(path, json);
+            game.LoadFromFile(path);
+
+            Assert.True(game.TryMove(new Position(4, 2), new Position(2, 2), out var firstError), firstError);
+            Assert.Equal(PieceColor.White, game.CurrentPlayer);
+            Assert.Equal(new Position(2, 2), game.ForcedCapturePosition);
+            Assert.Empty(game.GetLegalMoves(new Position(0, 7)));
+            Assert.Contains(new Position(2, 4), game.GetLegalMoves(new Position(2, 2)));
+
+            Assert.True(game.TryMove(new Position(2, 2), new Position(2, 4), out var secondError), secondError);
+            Assert.Equal(PieceColor.Black, game.CurrentPlayer);
+            Assert.Null(game.ForcedCapturePosition);
+            Assert.Null(game.Board[new Position(2, 3)]);
+            Assert.Null(game.Board[new Position(3, 2)]);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void SaveAndLoad_PreservesForcedCaptureDuringChain()
+    {
+        var game = new Game();
+        var setupPath = Path.Combine(Path.GetTempPath(), $"draughts-setup-{Guid.NewGuid():N}.json");
+        var savePath = Path.Combine(Path.GetTempPath(), $"draughts-save-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            File.WriteAllText(setupPath, """
+            {
+              "CurrentPlayer": 0,
+              "Pieces": [
+                { "Row": 4, "Column": 2, "Color": 0, "IsKing": false },
+                { "Row": 3, "Column": 2, "Color": 1, "IsKing": false },
+                { "Row": 2, "Column": 3, "Color": 1, "IsKing": false },
+                { "Row": 0, "Column": 7, "Color": 1, "IsKing": false }
+              ],
+              "History": []
+            }
+            """);
+            game.LoadFromFile(setupPath);
+            Assert.True(game.TryMove(new Position(4, 2), new Position(2, 2), out var error), error);
+            game.SaveToFile(savePath);
+
+            var restored = new Game();
+            restored.LoadFromFile(savePath);
+            Assert.Equal(new Position(2, 2), restored.ForcedCapturePosition);
+            Assert.Equal(PieceColor.White, restored.CurrentPlayer);
+            Assert.Contains(new Position(2, 4), restored.GetLegalMoves(new Position(2, 2)));
+        }
+        finally
+        {
+            if (File.Exists(setupPath)) File.Delete(setupPath);
+            if (File.Exists(savePath)) File.Delete(savePath);
+        }
+    }
+
+    [Fact]
     public void Reset_ClearsHistoryAndRestoresInitialTurn()
     {
         var game = new Game();
