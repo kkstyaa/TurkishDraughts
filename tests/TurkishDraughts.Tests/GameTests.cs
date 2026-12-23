@@ -1,0 +1,51 @@
+using TurkishDraughts.Core;
+
+namespace TurkishDraughts.Tests;
+
+public sealed class GameTests
+{
+    [Fact]
+    public void NewGame_HasSixteenPiecesPerPlayer()
+    {
+        var game = new Game();
+
+        Assert.Equal(16, game.Board.Pieces.Count(p => p.Piece.Color == PieceColor.White));
+        Assert.Equal(16, game.Board.Pieces.Count(p => p.Piece.Color == PieceColor.Black));
+        Assert.Equal(PieceColor.White, game.CurrentPlayer);
+    }
+
+    [Fact]
+    public void WhitePiece_CanMoveForward()
+    {
+        var game = new Game();
+
+        Assert.Contains(new Position(4, 0), game.GetLegalMoves(new Position(5, 0)));
+    }
+
+    [Fact]
+    public void SuccessfulMove_ChangesPlayerAndAddsHistory()
+    {
+        var game = new Game();
+
+        var moved = game.TryMove(new Position(5, 0), new Position(4, 0), out var error);
+
+        Assert.True(moved, error);
+        Assert.Equal(PieceColor.Black, game.CurrentPlayer);
+        Assert.Single(game.History);
+        Assert.Equal(new Position(5, 0), game.History[0].From);
+        Assert.Equal(new Position(4, 0), game.History[0].To);
+    }
+
+    [Fact]
+    public void Reset_ClearsHistoryAndRestoresInitialTurn()
+    {
+        var game = new Game();
+        game.TryMove(new Position(5, 0), new Position(4, 0), out _);
+
+        game.Reset();
+
+        Assert.Empty(game.History);
+        Assert.Equal(PieceColor.White, game.CurrentPlayer);
+        Assert.NotNull(game.Board[new Position(5, 0)]);
+    }
+}
