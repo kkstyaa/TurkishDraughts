@@ -28,8 +28,15 @@ public sealed class GameTests
     {
         var game = new Game();
 
-        Assert.Contains(new Position(5, 1), game.GetLegalMoves(new Position(5, 0)));
-        Assert.DoesNotContain(new Position(6, 0), game.GetLegalMoves(new Position(5, 0)));
+        // Освобождаем соседнюю клетку: белые ходят, затем чёрные отвечают.
+        Assert.True(game.TryMove(new Position(5, 1), new Position(4, 1), out var firstError), firstError);
+        Assert.True(game.TryMove(new Position(2, 0), new Position(3, 0), out var secondError), secondError);
+
+        // У шашки на (4, 1) боковая клетка (4, 0) свободна,
+        // а клетка позади (5, 1) тоже свободна, но ход назад запрещён.
+        var moves = game.GetLegalMoves(new Position(4, 1));
+        Assert.Contains(new Position(4, 0), moves);
+        Assert.DoesNotContain(new Position(5, 1), moves);
     }
 
     [Fact]
