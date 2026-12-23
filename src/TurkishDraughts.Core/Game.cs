@@ -55,6 +55,7 @@ public sealed class Game
 
     private sealed class SavedGame
     {
+        public SavedGame() { }
         public PieceColor CurrentPlayer { get; set; }
         public List<SavedPiece> Pieces { get; set; } = [];
         public List<MoveRecord> History { get; set; } = [];
@@ -62,6 +63,7 @@ public sealed class Game
 
     private sealed class SavedPiece
     {
+        public SavedPiece() { }
         public int Row { get; set; }
         public int Column { get; set; }
         public PieceColor Color { get; set; }
