@@ -125,7 +125,7 @@
                 </Border>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="TURKISH DRAUGHTS" Foreground="{DynamicResource PrimaryTextBrush}"
-                               FontSize="19" FontWeight="Bold" CharacterSpacing="110"/>
+                               FontSize="19" FontWeight="Bold"/>
                     <TextBlock Text="Стратегическая настольная игра" Foreground="{DynamicResource SecondaryTextBrush}"
                                FontSize="12" Margin="0,2,0,0"/>
                 </StackPanel>
@@ -163,7 +163,7 @@
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0">
                         <TextBlock Text="ПАРАМЕТРЫ" Foreground="{DynamicResource SecondaryTextBrush}"
-                                   FontSize="11" FontWeight="Bold" CharacterSpacing="120" Margin="2,0,0,12"/>
+                                   FontSize="11" FontWeight="Bold" Margin="2,0,0,12"/>
                         <CheckBox x:Name="HintsCheckBox" Content="Подсказки доступных ходов"
                                   IsChecked="True" Checked="Settings_Changed" Unchecked="Settings_Changed"/>
                         <ComboBox x:Name="ThemeComboBox" SelectedIndex="0" Margin="0,8,0,20"
