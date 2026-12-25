@@ -79,21 +79,57 @@ public sealed class Game
 
     public void LoadFromFile(string path)
     {
-        var state = JsonSerializer.Deserialize<SavedGame>(File.ReadAllText(path))
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var json = File.ReadAllText(path);
+        var state = JsonSerializer.Deserialize<SavedGame>(json)
             ?? throw new InvalidDataException("Файл сохранения пуст или повреждён.");
-        if (state.Pieces.Any(p => p.Row < 0 || p.Row >= Board.Size ||
-                                  p.Column < 0 || p.Column >= Board.Size) ||
-            state.Pieces.GroupBy(p => (p.Row, p.Column)).Any(g => g.Count() > 1))
+
+        // Сначала проверяем весь файл. Текущая партия не меняется,
+        // пока не убедимся, что сохранение имеет корректную структуру.
+        if (!Enum.IsDefined(state.CurrentPlayer) || state.Pieces is null || state.History is null)
+            throw new InvalidDataException("В сохранении отсутствуют обязательные данные или указан неизвестный игрок.");
+
+        if (state.Pieces.Count > Board.Size * Board.Size ||
+            state.Pieces.Any(p => p is null || p.Row < 0 || p.Row >= Board.Size ||
+                                  p.Column < 0 || p.Column >= Board.Size ||
+                                  !Enum.IsDefined(p.Color)) ||
+            state.Pieces.GroupBy(p => (p.Row, p.Column)).Any(group => group.Count() > 1))
             throw new InvalidDataException("Некорректная расстановка фигур.");
 
-        Board.Clear();
+        if (state.History.Any(move => move is null || move.Number <= 0 ||
+                                      !Enum.IsDefined(move.Player) ||
+                                      !move.From.IsInside || !move.To.IsInside ||
+                                      (move.Captured is { } captured && !captured.IsInside)) ||
+            state.History.Select(move => move.Number).Distinct().Count() != state.History.Count ||
+            !state.History.Select(move => move.Number).Order().SequenceEqual(
+                Enumerable.Range(1, state.History.Count)))
+            throw new InvalidDataException("История ходов содержит некорректные записи.");
+
+        var hasForcedRow = state.ForcedCaptureRow.HasValue;
+        var hasForcedColumn = state.ForcedCaptureColumn.HasValue;
+        if (hasForcedRow != hasForcedColumn ||
+            (hasForcedRow && (state.ForcedCaptureRow!.Value < 0 ||
+                              state.ForcedCaptureRow.Value >= Board.Size ||
+                              state.ForcedCaptureColumn!.Value < 0 ||
+                              state.ForcedCaptureColumn.Value >= Board.Size)))
+            throw new InvalidDataException("Некорректная позиция обязательного продолжения взятия.");
+
+        var loadedBoard = new Board();
         foreach (var item in state.Pieces)
-            Board[new Position(item.Row, item.Column)] = new Piece(item.Color, item.IsKing);
-        CurrentPlayer = state.CurrentPlayer;
-        ForcedCapturePosition = state.ForcedCaptureRow is int forcedRow &&
-                                state.ForcedCaptureColumn is int forcedColumn
-            ? new Position(forcedRow, forcedColumn)
+            loadedBoard[new Position(item.Row, item.Column)] = new Piece(item.Color, item.IsKing);
+
+        Position? loadedForcedPosition = hasForcedRow
+            ? new Position(state.ForcedCaptureRow!.Value, state.ForcedCaptureColumn!.Value)
             : null;
+        if (loadedForcedPosition is { } forced &&
+            loadedBoard[forced]?.Color != state.CurrentPlayer)
+            throw new InvalidDataException("На позиции продолжения взятия нет шашки текущего игрока.");
+
+        Board.Clear();
+        foreach (var item in loadedBoard.Pieces)
+            Board[item.Position] = new Piece(item.Piece.Color, item.Piece.IsKing);
+        CurrentPlayer = state.CurrentPlayer;
+        ForcedCapturePosition = loadedForcedPosition;
         _history.Clear();
         _history.AddRange(state.History.OrderBy(move => move.Number));
         StateChanged?.Invoke(this, EventArgs.Empty);
