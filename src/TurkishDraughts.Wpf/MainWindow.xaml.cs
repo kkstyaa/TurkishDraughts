@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -17,7 +18,7 @@ public partial class MainWindow : Window
     private bool _showHints = true;
     private bool _lightTheme;
     private bool _settingsLoaded;
-    private static readonly string SettingsPath = Path.Combine(
+    private static readonly string SettingsPath = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "TurkishDraughts", "settings.json");
 
@@ -256,13 +257,14 @@ public partial class MainWindow : Window
         HistoryList.Background = new SolidColorBrush(
             _lightTheme ? Color.FromRgb(242, 244, 247) : Color.FromRgb(37, 43, 51));
         HistoryList.Foreground = new SolidColorBrush(text);
-        StatusText.Foreground = new SolidColorBrush(
+        var statusBrush = new SolidColorBrush(
             _lightTheme ? Color.FromRgb(130, 88, 25) : Color.FromRgb(232, 196, 119));
-        HistoryPositionText.Foreground = StatusText.Foreground;
+        StatusText.Foreground = statusBrush;
+        HistoryPositionText.Foreground = statusBrush;
         HintsCheckBox.Foreground = new SolidColorBrush(text);
         foreach (var item in FindVisualTextBlocks(this))
-            item.Foreground = new SolidColorBrush(item.Name == nameof(StatusText)
-                ? StatusText.Foreground.Color
+            item.Foreground = new SolidColorBrush(item.Name == nameof(StatusText) || item.Name == nameof(HistoryPositionText)
+                ? statusBrush.Color
                 : item.Text == "TURKISH DRAUGHTS" || item.Text == "ИСТОРИЯ ХОДОВ" ||
                   item.Text == "НАСТРОЙКИ"
                     ? text
@@ -304,7 +306,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var directory = Path.GetDirectoryName(SettingsPath)!;
+            var directory = System.IO.Path.GetDirectoryName(SettingsPath)!;
             Directory.CreateDirectory(directory);
             File.WriteAllText(SettingsPath, JsonSerializer.Serialize(
                 new UserSettings(_showHints, _lightTheme),
