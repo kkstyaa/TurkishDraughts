@@ -25,9 +25,9 @@ public partial class MainWindow : Window
     {
         BoardGrid.Children.Clear();
         var displayBoard = _reviewIndex is int reviewIndex
-            ? BuildBoardAtHistoryIndex(reviewIndex)
+            ? _game.GetBoardAtHistoryIndex(reviewIndex)
             : _game.Board;
-        var movablePieces = _reviewIndex is null ? _game.Board.Pieces
+        HashSet<Position> movablePieces = _reviewIndex is null ? _game.Board.Pieces
             .Where(item => item.Piece.Color == _game.CurrentPlayer &&
                            _game.GetLegalMoves(item.Position).Count > 0)
             .Select(item => item.Position)
@@ -205,36 +205,6 @@ public partial class MainWindow : Window
         _selected = null;
         _legalMoves = [];
         RenderBoard();
-    }
-
-    private Board BuildBoardAtHistoryIndex(int moveCount)
-    {
-        var board = new Board();
-        for (var row = 1; row <= 2; row++)
-        for (var column = 0; column < Board.Size; column++)
-            board[new Position(row, column)] = new Piece(PieceColor.Black);
-        for (var row = 5; row <= 6; row++)
-        for (var column = 0; column < Board.Size; column++)
-            board[new Position(row, column)] = new Piece(PieceColor.White);
-
-        foreach (var move in _game.History.Take(moveCount))
-        {
-            var piece = board[move.From];
-            if (piece is null)
-                continue;
-
-            if (move.Captured is { } captured)
-                board[captured] = null;
-
-            board[move.From] = null;
-            board[move.To] = piece;
-            if (!piece.IsKing &&
-                ((piece.Color == PieceColor.White && move.To.Row == 0) ||
-                 (piece.Color == PieceColor.Black && move.To.Row == Board.Size - 1)))
-                piece.IsKing = true;
-        }
-
-        return board;
     }
 
     private static List<string> BuildHistoryEntries(IReadOnlyList<MoveRecord> history)
