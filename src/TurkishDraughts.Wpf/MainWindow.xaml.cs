@@ -234,35 +234,34 @@ public partial class MainWindow : Window
             button.Content is not Grid pieceVisual)
             return;
 
-        var glow = new Ellipse
+        // Один мягкий импульс свечения вместо резкого мигания.
+        var halo = new Ellipse
         {
             Width = 58,
             Height = 58,
-            Fill = Brushes.Transparent,
-            Stroke = new SolidColorBrush(Color.FromRgb(255, 211, 105)),
-            StrokeThickness = 4,
+            Fill = new SolidColorBrush(Color.FromArgb(38, 255, 205, 105)),
+            Stroke = new SolidColorBrush(Color.FromRgb(255, 211, 125)),
+            StrokeThickness = 2.5,
             Opacity = 0,
-            IsHitTestVisible = false,
-            Effect = new DropShadowEffect
-            {
-                Color = Color.FromRgb(255, 190, 65),
-                BlurRadius = 18,
-                ShadowDepth = 0,
-                Opacity = 0.9
-            }
+            IsHitTestVisible = false
         };
-        pieceVisual.Children.Add(glow);
+        pieceVisual.Children.Add(halo);
 
         var completion = new TaskCompletionSource();
-        var pulse = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260))
+        var fade = new DoubleAnimation
         {
+            From = 0,
+            To = 0.85,
+            Duration = TimeSpan.FromMilliseconds(320),
             AutoReverse = true,
-            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
         };
-        pulse.Completed += (_, _) => completion.TrySetResult();
-        glow.BeginAnimation(OpacityProperty, pulse);
+        fade.Completed += (_, _) => completion.TrySetResult();
+        halo.BeginAnimation(OpacityProperty, fade);
         await completion.Task;
-        pieceVisual.Children.Remove(glow);
+
+        halo.BeginAnimation(OpacityProperty, null);
+        pieceVisual.Children.Remove(halo);
     }
 
     private Position? FindCapturedPositionForAnimation(Position from, Position to)
