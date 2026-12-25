@@ -12,6 +12,7 @@ public partial class MainWindow : Window
     private readonly Game _game = new();
     private Position? _selected;
     private IReadOnlyList<Position> _legalMoves = [];
+    private int? _reviewIndex;
 
     public MainWindow()
     {
@@ -23,17 +24,20 @@ public partial class MainWindow : Window
     private void RenderBoard()
     {
         BoardGrid.Children.Clear();
-        var movablePieces = _game.Board.Pieces
+        var displayBoard = _reviewIndex is int reviewIndex
+            ? BuildBoardAtHistoryIndex(reviewIndex)
+            : _game.Board;
+        var movablePieces = _reviewIndex is null ? _game.Board.Pieces
             .Where(item => item.Piece.Color == _game.CurrentPlayer &&
                            _game.GetLegalMoves(item.Position).Count > 0)
             .Select(item => item.Position)
-            .ToHashSet();
+            .ToHashSet() : [];
 
         for (var row = 0; row < Board.Size; row++)
         for (var column = 0; column < Board.Size; column++)
         {
             var position = new Position(row, column);
-            var piece = _game.Board[position];
+            var piece = displayBoard[position];
             var background = (row + column) % 2 == 0
                 ? Color.FromRgb(224, 207, 177)
                 : Color.FromRgb(139, 103, 75);
@@ -96,7 +100,9 @@ public partial class MainWindow : Window
         }
 
         var playerName = _game.CurrentPlayer == PieceColor.White ? "белые" : "чёрные";
-        StatusText.Text = _game.IsGameOver
+        StatusText.Text = _reviewIndex is int positionIndex
+            ? $"Просмотр истории · {positionIndex} из {_game.History.Count}"
+            : _game.IsGameOver
             ? $"Победили {(_game.Winner == PieceColor.White ? "белые" : "чёрные")}!"
             : _game.ForcedCapturePosition is not null
                 ? "Продолжай взятие этой же шашкой!"
@@ -104,12 +110,16 @@ public partial class MainWindow : Window
                     ? "У этой шашки нет доступных ходов — выбери другую"
                     : $"Ход: {playerName} · Ходов: {_game.History.Count}";
         HistoryList.ItemsSource = BuildHistoryEntries(_game.History);
-        if (HistoryList.Items.Count > 0) HistoryList.ScrollIntoView(HistoryList.Items[^1]);
+        HistoryPositionText.Text = _reviewIndex is int currentIndex
+            ? currentIndex == 0 ? "Начальная позиция" : $"После хода {currentIndex}"
+            : "Текущая партия";
+        if (HistoryList.Items.Count > 0 && _reviewIndex is null)
+            HistoryList.ScrollIntoView(HistoryList.Items[^1]);
     }
 
     private void Cell_Click(object sender, RoutedEventArgs e)
     {
-        if (_game.IsGameOver)
+        if (_reviewIndex is not null || _game.IsGameOver)
             return;
 
         if (sender is not Button { Tag: Position position })
@@ -163,9 +173,68 @@ public partial class MainWindow : Window
 
     private void NewGame_Click(object sender, RoutedEventArgs e)
     {
+        _reviewIndex = null;
         _selected = null;
         _legalMoves = [];
         _game.Reset();
+    }
+
+    private void PreviousHistory_Click(object sender, RoutedEventArgs e)
+    {
+        var current = _reviewIndex ?? _game.History.Count;
+        _reviewIndex = Math.Max(0, current - 1);
+        _selected = null;
+        _legalMoves = [];
+        RenderBoard();
+    }
+
+    private void NextHistory_Click(object sender, RoutedEventArgs e)
+    {
+        var current = _reviewIndex ?? _game.History.Count;
+        _reviewIndex = Math.Min(_game.History.Count, current + 1);
+        if (_reviewIndex == _game.History.Count)
+            _reviewIndex = null;
+        _selected = null;
+        _legalMoves = [];
+        RenderBoard();
+    }
+
+    private void ReturnToGame_Click(object sender, RoutedEventArgs e)
+    {
+        _reviewIndex = null;
+        _selected = null;
+        _legalMoves = [];
+        RenderBoard();
+    }
+
+    private Board BuildBoardAtHistoryIndex(int moveCount)
+    {
+        var board = new Board();
+        for (var row = 1; row <= 2; row++)
+        for (var column = 0; column < Board.Size; column++)
+            board[new Position(row, column)] = new Piece(PieceColor.Black);
+        for (var row = 5; row <= 6; row++)
+        for (var column = 0; column < Board.Size; column++)
+            board[new Position(row, column)] = new Piece(PieceColor.White);
+
+        foreach (var move in _game.History.Take(moveCount))
+        {
+            var piece = board[move.From];
+            if (piece is null)
+                continue;
+
+            if (move.Captured is { } captured)
+                board[captured] = null;
+
+            board[move.From] = null;
+            board[move.To] = piece;
+            if (!piece.IsKing &&
+                ((piece.Color == PieceColor.White && move.To.Row == 0) ||
+                 (piece.Color == PieceColor.Black && move.To.Row == Board.Size - 1)))
+                piece.IsKing = true;
+        }
+
+        return board;
     }
 
     private static List<string> BuildHistoryEntries(IReadOnlyList<MoveRecord> history)
@@ -227,6 +296,7 @@ public partial class MainWindow : Window
             try
             {
                 _game.LoadFromFile(dialog.FileName);
+                _reviewIndex = null;
                 _selected = null;
                 _legalMoves = [];
                 RenderBoard();
