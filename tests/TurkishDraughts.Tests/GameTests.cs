@@ -217,4 +217,65 @@ public sealed class GameTests
         Assert.Equal(PieceColor.White, game.CurrentPlayer);
         Assert.NotNull(game.Board[new Position(5, 0)]);
     }
+    [Fact]
+    public void LoadFromFile_InvalidSave_DoesNotChangeCurrentGame()
+    {
+        var game = new Game();
+        Assert.True(game.TryMove(new Position(5, 0), new Position(4, 0), out var moveError), moveError);
+        var path = Path.Combine(Path.GetTempPath(), $"draughts-invalid-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            File.WriteAllText(path, """
+            {
+              "CurrentPlayer": 0,
+              "Pieces": [
+                { "Row": 4, "Column": 0, "Color": 0, "IsKing": false },
+                { "Row": 4, "Column": 0, "Color": 1, "IsKing": false }
+              ],
+              "History": []
+            }
+            """);
+
+            Assert.Throws<InvalidDataException>(() => game.LoadFromFile(path));
+            Assert.Equal(PieceColor.Black, game.CurrentPlayer);
+            Assert.Equal(1, game.History.Count);
+            Assert.Equal(PieceColor.White, game.Board[new Position(4, 0)]?.Color);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void LoadFromFile_RejectsInvalidHistoryCoordinates()
+    {
+        var game = new Game();
+        var path = Path.Combine(Path.GetTempPath(), $"draughts-invalid-history-{Guid.NewGuid():N}.json");
+
+        try
+        {
+            File.WriteAllText(path, """
+            {
+              "CurrentPlayer": 0,
+              "Pieces": [],
+              "History": [
+                { "Number": 1, "Player": 0, "From": { "Row": 8, "Column": 0 },
+                  "To": { "Row": 4, "Column": 0 }, "Captured": null,
+                  "Timestamp": "2026-01-01T00:00:00+00:00" }
+              ]
+            }
+            """);
+
+            Assert.Throws<InvalidDataException>(() => game.LoadFromFile(path));
+            Assert.Equal(16, game.Board.Pieces.Count(item => item.Piece.Color == PieceColor.White));
+            Assert.Equal(PieceColor.White, game.CurrentPlayer);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
 }
