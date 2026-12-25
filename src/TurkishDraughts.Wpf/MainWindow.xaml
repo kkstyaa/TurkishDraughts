@@ -277,8 +277,8 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Text="F1  Справка     Ctrl+S  Сохранить     Ctrl+O  Загрузить"
-                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+            <TextBlock Text="F1 — справка    Esc — снять выбор    ←/→ — история    Home/End — начало/текущая позиция    Ctrl+S/O — сохранить/загрузить"
+                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11"
                        VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
                 <Button Content="Загрузить" Style="{StaticResource QuietButtonStyle}"
