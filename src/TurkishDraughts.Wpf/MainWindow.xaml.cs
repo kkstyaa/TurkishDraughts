@@ -168,12 +168,14 @@ public partial class MainWindow : Window
         var sourceIndex = from.Row * Board.Size + from.Column;
         if (sourceIndex < 0 || sourceIndex >= BoardGrid.Children.Count ||
             BoardGrid.Children[sourceIndex] is not Button sourceButton ||
-            sourceButton.Content is null)
+            sourceButton.Content is not Grid pieceVisual)
             return;
 
+        // Двигаем только визуал шашки, а не кнопку-клетку:
+        // фон и границы клетки остаются на месте.
         var translation = new TranslateTransform();
-        sourceButton.RenderTransform = translation;
-        sourceButton.RenderTransformOrigin = new Point(0.5, 0.5);
+        pieceVisual.RenderTransform = translation;
+        pieceVisual.RenderTransformOrigin = new Point(0.5, 0.5);
 
         var horizontalDistance = (to.Column - from.Column) * sourceButton.ActualWidth;
         var verticalDistance = (to.Row - from.Row) * sourceButton.ActualHeight;
