@@ -173,7 +173,7 @@
                         </ComboBox>
                         <Border Height="1" Background="{DynamicResource ControlBorderBrush}" Margin="0,0,0,18"/>
                         <TextBlock Text="ИСТОРИЯ ПАРТИИ" Foreground="{DynamicResource SecondaryTextBrush}"
-                                   FontSize="11" FontWeight="Bold" CharacterSpacing="120" Margin="2,0,0,8"/>
+                                   FontSize="11" FontWeight="Bold" Margin="2,0,0,8"/>
                         <TextBlock Text="Выбери шашку, затем клетку назначения. Взятие обязательно."
                                    Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"
                                    FontSize="12" LineHeight="18" Margin="2,0,2,13"/>
