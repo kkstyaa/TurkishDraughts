@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -82,7 +84,14 @@ public partial class MainWindow : Window
 
             if (piece is not null)
             {
-                var pieceVisual = new Grid { Width = 56, Height = 56 };
+                var pieceVisual = new Grid
+                {
+                    Width = 56,
+                    Height = 56,
+                    RenderTransformOrigin = new Point(0.5, 0.5),
+                    RenderTransform = new ScaleTransform(1, 1)
+                };
+                var isSelectedPiece = _selected == position;
                 var disc = new Ellipse
                 {
                     Width = 52,
@@ -90,12 +99,27 @@ public partial class MainWindow : Window
                     Fill = piece.Color == PieceColor.White
                         ? new LinearGradientBrush(Color.FromRgb(255, 255, 250), Color.FromRgb(190, 195, 199), 45)
                         : new LinearGradientBrush(Color.FromRgb(85, 91, 101), Color.FromRgb(25, 29, 36), 45),
-                    Stroke = piece.Color == PieceColor.White
-                        ? new SolidColorBrush(Color.FromRgb(120, 124, 128))
-                        : new SolidColorBrush(Color.FromRgb(10, 12, 16)),
-                    StrokeThickness = 2
+                    Stroke = isSelectedPiece
+                        ? new SolidColorBrush(Color.FromRgb(255, 218, 125))
+                        : piece.Color == PieceColor.White
+                            ? new SolidColorBrush(Color.FromRgb(120, 124, 128))
+                            : new SolidColorBrush(Color.FromRgb(10, 12, 16)),
+                    StrokeThickness = isSelectedPiece ? 3 : 2,
+                    Effect = new DropShadowEffect
+                    {
+                        Color = isSelectedPiece
+                            ? Color.FromRgb(255, 196, 75)
+                            : Color.FromRgb(0, 0, 0),
+                        BlurRadius = isSelectedPiece ? 20 : 9,
+                        ShadowDepth = isSelectedPiece ? 0 : 3,
+                        Opacity = isSelectedPiece ? 0.9 : 0.42
+                    }
                 };
                 pieceVisual.Children.Add(disc);
+
+                // Небольшое увеличение при наведении помогает визуально выделить шашку.
+                button.MouseEnter += (_, _) => AnimatePiece(pieceVisual, 1.07);
+                button.MouseLeave += (_, _) => AnimatePiece(pieceVisual, 1.0);
                 if (piece.IsKing)
                 {
                     pieceVisual.Children.Add(new TextBlock
@@ -132,6 +156,22 @@ public partial class MainWindow : Window
             : "Текущая партия";
         if (HistoryList.Items.Count > 0 && _reviewIndex is null)
             HistoryList.ScrollIntoView(HistoryList.Items[^1]);
+    }
+
+    private static void AnimatePiece(FrameworkElement pieceVisual, double targetScale)
+    {
+        if (pieceVisual.RenderTransform is not ScaleTransform scale)
+            return;
+
+        var animation = new DoubleAnimation
+        {
+            To = targetScale,
+            Duration = TimeSpan.FromMilliseconds(140),
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        };
+
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
     }
 
     private void Cell_Click(object sender, RoutedEventArgs e)
