@@ -238,49 +238,30 @@ public partial class MainWindow : Window
 
     private void ApplyTheme()
     {
-        var background = _lightTheme
-            ? Color.FromRgb(235, 238, 242)
-            : Color.FromRgb(25, 29, 36);
-        var panel = _lightTheme
-            ? Color.FromRgb(218, 224, 231)
-            : Color.FromRgb(48, 55, 65);
-        var text = _lightTheme
-            ? Color.FromRgb(35, 42, 52)
-            : Color.FromRgb(245, 241, 232);
-        var secondary = _lightTheme
-            ? Color.FromRgb(75, 84, 96)
-            : Color.FromRgb(197, 204, 213);
+        SetThemeBrush("AppBackgroundBrush", _lightTheme ? "#EEF1F5" : "#171B24");
+        SetThemeBrush("PanelBrush", _lightTheme ? "#FFFFFF" : "#222936");
+        SetThemeBrush("PanelAltBrush", _lightTheme ? "#F5F7FA" : "#1C232E");
+        SetThemeBrush("PrimaryTextBrush", _lightTheme ? "#202938" : "#F4F6FA");
+        SetThemeBrush("SecondaryTextBrush", _lightTheme ? "#657184" : "#AAB4C3");
+        SetThemeBrush("AccentBrush", _lightTheme ? "#9A672C" : "#D6A85F");
+        SetThemeBrush("ControlBrush", _lightTheme ? "#E8EDF3" : "#303A49");
+        SetThemeBrush("ControlBorderBrush", _lightTheme ? "#D3DAE4" : "#465366");
 
-        RootGrid.Background = new SolidColorBrush(background);
-        BoardFrame.Background = new SolidColorBrush(panel);
-        SidebarFrame.Background = new SolidColorBrush(panel);
-        HistoryList.Background = new SolidColorBrush(
-            _lightTheme ? Color.FromRgb(242, 244, 247) : Color.FromRgb(37, 43, 51));
-        HistoryList.Foreground = new SolidColorBrush(text);
-        var statusBrush = new SolidColorBrush(
-            _lightTheme ? Color.FromRgb(130, 88, 25) : Color.FromRgb(232, 196, 119));
-        StatusText.Foreground = statusBrush;
-        HistoryPositionText.Foreground = statusBrush;
-        HintsCheckBox.Foreground = new SolidColorBrush(text);
-        foreach (var item in FindVisualTextBlocks(this))
-            item.Foreground = new SolidColorBrush(item.Name == nameof(StatusText) || item.Name == nameof(HistoryPositionText)
-                ? statusBrush.Color
-                : item.Text == "TURKISH DRAUGHTS" || item.Text == "ИСТОРИЯ ХОДОВ" ||
-                  item.Text == "НАСТРОЙКИ"
-                    ? text
-                    : secondary);
+        RootGrid.Background = (Brush)Resources["AppBackgroundBrush"];
+        BoardFrame.Background = (Brush)Resources["PanelBrush"];
+        SidebarFrame.Background = (Brush)Resources["PanelBrush"];
+        HistoryList.Background = (Brush)Resources["PanelAltBrush"];
+        HistoryList.Foreground = (Brush)Resources["PrimaryTextBrush"];
+        StatusText.Foreground = (Brush)Resources["PrimaryTextBrush"];
+        HistoryPositionText.Foreground = (Brush)Resources["AccentBrush"];
+        HintsCheckBox.Foreground = (Brush)Resources["PrimaryTextBrush"];
+        ThemeComboBox.Foreground = (Brush)Resources["PrimaryTextBrush"];
+        ThemeComboBox.Background = (Brush)Resources["ControlBrush"];
     }
 
-    private static IEnumerable<TextBlock> FindVisualTextBlocks(DependencyObject parent)
+    private void SetThemeBrush(string key, string hexColor)
     {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, index);
-            if (child is TextBlock textBlock)
-                yield return textBlock;
-            foreach (var descendant in FindVisualTextBlocks(child))
-                yield return descendant;
-        }
+        Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hexColor));
     }
 
     private void LoadSettings()
