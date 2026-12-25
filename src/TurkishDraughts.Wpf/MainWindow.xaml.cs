@@ -370,29 +370,99 @@ public partial class MainWindow : Window
         }
     }
 
-    protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
-        if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control &&
-            e.Key == System.Windows.Input.Key.S)
+        var controlPressed = System.Windows.Input.Keyboard.Modifiers ==
+                            System.Windows.Input.ModifierKeys.Control;
+
+        if (controlPressed && e.Key == System.Windows.Input.Key.S)
         {
             Save_Click(this, new RoutedEventArgs());
             e.Handled = true;
         }
-        else if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control &&
-                 e.Key == System.Windows.Input.Key.O)
+        else if (controlPressed && e.Key == System.Windows.Input.Key.O)
         {
             Load_Click(this, new RoutedEventArgs());
             e.Handled = true;
         }
         else if (e.Key == System.Windows.Input.Key.F1)
         {
-            MessageBox.Show(
-                "Выберите свою шашку, затем подсвеченную клетку назначения.\n" +
-                "Взятие обязательно. F1 — эта справка.",
-                "Справка", MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowHelp();
+            e.Handled = true;
+        }
+        else if (ThemeComboBox.IsKeyboardFocusWithin &&
+                 (e.Key == System.Windows.Input.Key.Left ||
+                  e.Key == System.Windows.Input.Key.Right ||
+                  e.Key == System.Windows.Input.Key.Up ||
+                  e.Key == System.Windows.Input.Key.Down))
+        {
+            // Не перехватываем стрелки: они нужны для выбора темы в ComboBox.
+        }
+        else if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            if (_reviewIndex is null)
+            {
+                if (_game.ForcedCapturePosition is { } forcedPosition)
+                {
+                    _selected = forcedPosition;
+                    _legalMoves = _game.GetLegalMoves(forcedPosition);
+                }
+                else
+                {
+                    _selected = null;
+                    _legalMoves = [];
+                }
+                RenderBoard();
+            }
+            e.Handled = true;
+        }
+        else if (e.Key == System.Windows.Input.Key.Left)
+        {
+            PreviousHistory_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == System.Windows.Input.Key.Right)
+        {
+            NextHistory_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == System.Windows.Input.Key.Home)
+        {
+            _reviewIndex = 0;
+            _selected = null;
+            _legalMoves = [];
+            RenderBoard();
+            e.Handled = true;
+        }
+        else if (e.Key == System.Windows.Input.Key.End)
+        {
+            ReturnToGame_Click(this, new RoutedEventArgs());
             e.Handled = true;
         }
 
-        base.OnKeyDown(e);
+        base.OnPreviewKeyDown(e);
+    }
+
+    private void ShowHelp()
+    {
+        MessageBox.Show(
+            "КАК ИГРАТЬ\n\n" +
+            "• Выберите свою шашку, затем клетку назначения.\n" +
+            "• Обычная шашка ходит вперёд и в стороны, но не назад.\n" +
+            "• Взятие обязательно. Если после взятия можно продолжить, " +
+            "нужно ходить той же шашкой.\n" +
+            "• Дамка ходит и берёт по горизонтали и вертикали на любое " +
+            "свободное расстояние.\n\n" +
+            "КЛАВИШИ\n" +
+            "F1 — эта справка\n" +
+            "Esc — снять выбор шашки\n" +
+            "← / → — предыдущая / следующая позиция истории\n" +
+            "Home — начальная позиция\n" +
+            "End — вернуться к текущей игре\n" +
+            "Ctrl+S — сохранить игру\n" +
+            "Ctrl+O — загрузить игру",
+            "Справка — Turkish Draughts",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
     }
 }
