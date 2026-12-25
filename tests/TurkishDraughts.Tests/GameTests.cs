@@ -54,6 +54,26 @@ public sealed class GameTests
     }
 
     [Fact]
+    public void GetBoardAtHistoryIndex_ReconstructsPositionBeforeAndAfterMove()
+    {
+        var game = new Game();
+        var from = new Position(5, 0);
+        var to = new Position(4, 0);
+
+        Assert.NotNull(game.GetBoardAtHistoryIndex(0)[from]);
+        Assert.Null(game.GetBoardAtHistoryIndex(0)[to]);
+
+        Assert.True(game.TryMove(from, to, out var error), error);
+
+        var initialPosition = game.GetBoardAtHistoryIndex(0);
+        var afterMove = game.GetBoardAtHistoryIndex(1);
+        Assert.NotNull(initialPosition[from]);
+        Assert.Null(initialPosition[to]);
+        Assert.Null(afterMove[from]);
+        Assert.Equal(PieceColor.White, afterMove[to]?.Color);
+    }
+
+    [Fact]
     public void SaveAndLoad_RestoresBoardTurnAndHistory()
     {
         var game = new Game();
