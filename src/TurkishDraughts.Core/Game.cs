@@ -25,6 +25,39 @@ public sealed class Game
     public IReadOnlyList<MoveRecord> History => _history.AsReadOnly();
     public event EventHandler? StateChanged;
 
+    public Board GetBoardAtHistoryIndex(int moveCount)
+    {
+        if (moveCount < 0 || moveCount > _history.Count)
+            throw new ArgumentOutOfRangeException(nameof(moveCount));
+
+        var board = new Board();
+        for (var row = 1; row <= 2; row++)
+        for (var column = 0; column < Board.Size; column++)
+            board[new Position(row, column)] = new Piece(PieceColor.Black);
+        for (var row = 5; row <= 6; row++)
+        for (var column = 0; column < Board.Size; column++)
+            board[new Position(row, column)] = new Piece(PieceColor.White);
+
+        foreach (var move in _history.Take(moveCount))
+        {
+            var piece = board[move.From];
+            if (piece is null)
+                continue;
+
+            if (move.Captured is { } captured)
+                board[captured] = null;
+
+            board[move.From] = null;
+            board[move.To] = piece;
+            if (!piece.IsKing &&
+                ((piece.Color == PieceColor.White && move.To.Row == 0) ||
+                 (piece.Color == PieceColor.Black && move.To.Row == Board.Size - 1)))
+                piece.IsKing = true;
+        }
+
+        return board;
+    }
+
     public void SaveToFile(string path)
     {
         var state = new SavedGame
