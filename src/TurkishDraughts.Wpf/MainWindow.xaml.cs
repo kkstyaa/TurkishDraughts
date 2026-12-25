@@ -394,9 +394,12 @@ public partial class MainWindow : Window
                  (e.Key == System.Windows.Input.Key.Left ||
                   e.Key == System.Windows.Input.Key.Right ||
                   e.Key == System.Windows.Input.Key.Up ||
-                  e.Key == System.Windows.Input.Key.Down))
+                  e.Key == System.Windows.Input.Key.Down ||
+                  e.Key == System.Windows.Input.Key.Home ||
+                  e.Key == System.Windows.Input.Key.End ||
+                  e.Key == System.Windows.Input.Key.Escape))
         {
-            // Не перехватываем стрелки: они нужны для выбора темы в ComboBox.
+            // Оставляем клавиши навигации самому ComboBox, в том числе закрытие списка по Esc.
         }
         else if (e.Key == System.Windows.Input.Key.Escape)
         {
