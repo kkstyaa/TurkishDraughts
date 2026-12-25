@@ -200,6 +200,49 @@ public partial class MainWindow : Window
         await completion.Task;
     }
 
+    private async Task AnimateCaptureAsync(Position capturedPosition)
+    {
+        var index = capturedPosition.Row * Board.Size + capturedPosition.Column;
+        if (index < 0 || index >= BoardGrid.Children.Count ||
+            BoardGrid.Children[index] is not Button button ||
+            button.Content is not FrameworkElement victimVisual)
+            return;
+
+        var completion = new TaskCompletionSource();
+        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(170))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn }
+        };
+        var shrink = new DoubleAnimation(1, 0.55, TimeSpan.FromMilliseconds(170))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn }
+        };
+        fade.Completed += (_, _) => completion.TrySetResult();
+        victimVisual.BeginAnimation(OpacityProperty, fade);
+        victimVisual.RenderTransformOrigin = new Point(0.5, 0.5);
+        victimVisual.RenderTransform = new ScaleTransform(1, 1);
+        victimVisual.RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, shrink);
+        victimVisual.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, shrink);
+        await completion.Task;
+    }
+
+    private Position? FindCapturedPositionForAnimation(Position from, Position to)
+    {
+        var dr = Math.Sign(to.Row - from.Row);
+        var dc = Math.Sign(to.Column - from.Column);
+        var row = from.Row + dr;
+        var column = from.Column + dc;
+        while (row != to.Row || column != to.Column)
+        {
+            var position = new Position(row, column);
+            if (_game.Board[position] is { } piece && piece.Color != _game.CurrentPlayer)
+                return position;
+            row += dr;
+            column += dc;
+        }
+        return null;
+    }
+
     private static void AnimatePiece(FrameworkElement pieceVisual, double targetScale)
     {
         if (pieceVisual.RenderTransform is not ScaleTransform scale)
@@ -239,6 +282,9 @@ public partial class MainWindow : Window
             _isAnimating = true;
             try
             {
+                var capturedPosition = FindCapturedPositionForAnimation(from, position);
+                if (capturedPosition is { } captured)
+                    await AnimateCaptureAsync(captured);
                 await AnimateMoveAsync(from, position);
                 if (!_game.TryMove(from, position, out var error))
                     MessageBox.Show(error ?? "Не удалось выполнить ход.", "Ход",
