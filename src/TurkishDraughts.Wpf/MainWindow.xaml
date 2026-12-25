@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Turkish Draughts" Height="820" Width="1220"
         MinHeight="650" MinWidth="1000" WindowStartupLocation="CenterScreen">
-    <Grid Background="#191D24">
+    <Grid x:Name="RootGrid" Background="#191D24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -21,7 +21,7 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="270"/>
             </Grid.ColumnDefinitions>
-            <Border Background="#303741" CornerRadius="18" Padding="10"
+            <Border x:Name="BoardFrame" Background="#303741" CornerRadius="18" Padding="10"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Viewbox Stretch="Uniform" StretchDirection="DownOnly"
                          MaxWidth="660" MaxHeight="660">
@@ -29,10 +29,21 @@
                                  Width="640" Height="640"/>
                 </Viewbox>
             </Border>
-            <Border Grid.Column="1" Background="#303741" CornerRadius="14"
+            <Border x:Name="SidebarFrame" Grid.Column="1" Background="#303741" CornerRadius="14"
                     Padding="14" Margin="16,0,0,0">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="НАСТРОЙКИ" Foreground="#F5F1E8"
+                                   FontSize="16" FontWeight="Bold" Margin="4,2,4,8"/>
+                        <CheckBox x:Name="HintsCheckBox" Content="Подсвечивать доступные ходы"
+                                  IsChecked="True" Foreground="#F5F1E8"
+                                  Margin="4,0,4,8" Checked="Settings_Changed"
+                                  Unchecked="Settings_Changed"/>
+                        <ComboBox x:Name="ThemeComboBox" SelectedIndex="0"
+                                  Margin="4,0,4,12" SelectionChanged="Settings_Changed">
+                            <ComboBoxItem Content="Тёмная тема"/>
+                            <ComboBoxItem Content="Светлая тема"/>
+                        </ComboBox>
                         <TextBlock Text="ИСТОРИЯ ХОДОВ" Foreground="#F5F1E8"
                                    FontSize="16" FontWeight="Bold" Margin="4,2,4,8"/>
                         <TextBlock Text="Нажми на свою шашку, затем на зелёную клетку."
