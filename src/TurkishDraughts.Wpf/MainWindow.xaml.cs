@@ -485,7 +485,7 @@ public partial class MainWindow : Window
 
     private sealed record UserSettings(bool ShowHints, bool LightTheme);
 
-    private static List<string> BuildHistoryEntries(IReadOnlyList<MoveRecord> history)
+    private List<string> BuildHistoryEntries(IReadOnlyList<MoveRecord> history)
     {
         var entries = new List<string>();
         var index = 0;
@@ -493,10 +493,12 @@ public partial class MainWindow : Window
 
         while (index < history.Count)
         {
+            var firstIndex = index;
             var first = history[index];
             var player = first.Player;
             var destinations = new List<Position> { first.From, first.To };
-            var captures = first.Captured is null ? 0 : 1;
+            var details = new List<string>();
+            AddMoveDetails(first, firstIndex, details);
             index++;
 
             // Несколько записей одного игрока подряд означают продолжение
@@ -507,20 +509,30 @@ public partial class MainWindow : Window
                    history[index - 1].Captured is not null)
             {
                 destinations.Add(history[index].To);
-                if (history[index].Captured is not null)
-                    captures++;
+                AddMoveDetails(history[index], index, details);
                 index++;
             }
 
             var route = string.Join(" → ", destinations.Select(CellName));
-            var description = captures > 0
-                ? $" (взятий: {captures})"
-                : "";
-            entries.Add($"{turnNumber}. {(player == PieceColor.White ? "Белые" : "Чёрные")}: {route}{description}");
+            var extra = details.Count > 0 ? $" · {string.Join("; ", details)}" : "";
+            entries.Add($"{turnNumber}. {(player == PieceColor.White ? "Белые" : "Чёрные")}: {route}{extra}");
             turnNumber++;
         }
 
         return entries;
+    }
+
+    private void AddMoveDetails(MoveRecord move, int historyIndex, List<string> details)
+    {
+        if (move.Captured is { } captured)
+            details.Add($"взята шашка на {CellName(captured)}");
+
+        var boardBeforeMove = _game.GetBoardAtHistoryIndex(historyIndex);
+        var movingPiece = boardBeforeMove[move.From];
+        if (movingPiece is { IsKing: false } &&
+            ((movingPiece.Color == PieceColor.White && move.To.Row == 0) ||
+             (movingPiece.Color == PieceColor.Black && move.To.Row == Board.Size - 1)))
+            details.Add($"превращение в дамку на {CellName(move.To)}");
     }
 
     private static string CellName(Position position) =>
