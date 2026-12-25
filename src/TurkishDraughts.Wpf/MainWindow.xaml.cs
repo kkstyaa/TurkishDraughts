@@ -226,6 +226,45 @@ public partial class MainWindow : Window
         await completion.Task;
     }
 
+    private async Task AnimatePromotionAsync(Position from)
+    {
+        var index = from.Row * Board.Size + from.Column;
+        if (index < 0 || index >= BoardGrid.Children.Count ||
+            BoardGrid.Children[index] is not Button button ||
+            button.Content is not Grid pieceVisual)
+            return;
+
+        var glow = new Ellipse
+        {
+            Width = 58,
+            Height = 58,
+            Fill = Brushes.Transparent,
+            Stroke = new SolidColorBrush(Color.FromRgb(255, 211, 105)),
+            StrokeThickness = 4,
+            Opacity = 0,
+            IsHitTestVisible = false,
+            Effect = new DropShadowEffect
+            {
+                Color = Color.FromRgb(255, 190, 65),
+                BlurRadius = 18,
+                ShadowDepth = 0,
+                Opacity = 0.9
+            }
+        };
+        pieceVisual.Children.Add(glow);
+
+        var completion = new TaskCompletionSource();
+        var pulse = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260))
+        {
+            AutoReverse = true,
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
+        };
+        pulse.Completed += (_, _) => completion.TrySetResult();
+        glow.BeginAnimation(OpacityProperty, pulse);
+        await completion.Task;
+        pieceVisual.Children.Remove(glow);
+    }
+
     private Position? FindCapturedPositionForAnimation(Position from, Position to)
     {
         var dr = Math.Sign(to.Row - from.Row);
@@ -286,6 +325,12 @@ public partial class MainWindow : Window
                 if (capturedPosition is { } captured)
                     await AnimateCaptureAsync(captured);
                 await AnimateMoveAsync(from, position);
+                var movingPiece = _game.Board[from];
+                var promotes = movingPiece is { IsKing: false } &&
+                    ((movingPiece.Color == PieceColor.White && position.Row == 0) ||
+                     (movingPiece.Color == PieceColor.Black && position.Row == Board.Size - 1));
+                if (promotes)
+                    await AnimatePromotionAsync(from);
                 if (!_game.TryMove(from, position, out var error))
                     MessageBox.Show(error ?? "Не удалось выполнить ход.", "Ход",
                         MessageBoxButton.OK, MessageBoxImage.Information);
