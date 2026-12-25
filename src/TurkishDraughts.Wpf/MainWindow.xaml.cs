@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private bool _showHints = true;
     private bool _lightTheme;
     private bool _settingsLoaded;
+    private bool _isAnimating;
     private static readonly string SettingsPath = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "TurkishDraughts", "settings.json");
@@ -27,7 +28,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        _game.StateChanged += (_, _) => RenderBoard();
+        _game.StateChanged += (_, _) =>
+        {
+            if (!_isAnimating)
+                RenderBoard();
+        };
         LoadSettings();
         HintsCheckBox.IsChecked = _showHints;
         ThemeComboBox.SelectedIndex = _lightTheme ? 1 : 0;
@@ -158,6 +163,41 @@ public partial class MainWindow : Window
             HistoryList.ScrollIntoView(HistoryList.Items[^1]);
     }
 
+    private async Task AnimateMoveAsync(Position from, Position to)
+    {
+        var sourceIndex = from.Row * Board.Size + from.Column;
+        if (sourceIndex < 0 || sourceIndex >= BoardGrid.Children.Count ||
+            BoardGrid.Children[sourceIndex] is not Button sourceButton ||
+            sourceButton.Content is null)
+            return;
+
+        var translation = new TranslateTransform();
+        sourceButton.RenderTransform = translation;
+        sourceButton.RenderTransformOrigin = new Point(0.5, 0.5);
+
+        var horizontalDistance = (to.Column - from.Column) * sourceButton.ActualWidth;
+        var verticalDistance = (to.Row - from.Row) * sourceButton.ActualHeight;
+        var completion = new TaskCompletionSource();
+
+        var xAnimation = new DoubleAnimation
+        {
+            To = horizontalDistance,
+            Duration = TimeSpan.FromMilliseconds(230),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        var yAnimation = new DoubleAnimation
+        {
+            To = verticalDistance,
+            Duration = TimeSpan.FromMilliseconds(230),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+
+        yAnimation.Completed += (_, _) => completion.TrySetResult();
+        translation.BeginAnimation(TranslateTransform.XProperty, xAnimation);
+        translation.BeginAnimation(TranslateTransform.YProperty, yAnimation);
+        await completion.Task;
+    }
+
     private static void AnimatePiece(FrameworkElement pieceVisual, double targetScale)
     {
         if (pieceVisual.RenderTransform is not ScaleTransform scale)
@@ -174,9 +214,9 @@ public partial class MainWindow : Window
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
     }
 
-    private void Cell_Click(object sender, RoutedEventArgs e)
+    private async void Cell_Click(object sender, RoutedEventArgs e)
     {
-        if (_reviewIndex is not null || _game.IsGameOver)
+        if (_isAnimating || _reviewIndex is not null || _game.IsGameOver)
             return;
 
         if (sender is not Button { Tag: Position position })
@@ -193,9 +233,20 @@ public partial class MainWindow : Window
             var from = _selected.Value;
             _selected = null;
             _legalMoves = [];
-            if (!_game.TryMove(from, position, out var error))
-                MessageBox.Show(error ?? "Не удалось выполнить ход.", "Ход",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
+
+            _isAnimating = true;
+            try
+            {
+                await AnimateMoveAsync(from, position);
+                if (!_game.TryMove(from, position, out var error))
+                    MessageBox.Show(error ?? "Не удалось выполнить ход.", "Ход",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            finally
+            {
+                _isAnimating = false;
+                RenderBoard();
+            }
             if (_game.ForcedCapturePosition is { } forcedPosition)
             {
                 _selected = forcedPosition;
