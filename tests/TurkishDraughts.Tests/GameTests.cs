@@ -319,10 +319,10 @@ public sealed class GameTests
         var legalMoves = game.GetLegalMoves(new Position(4, 3));
 
         Assert.Contains(new Position(1, 3), legalMoves);
-        Assert.Contains(new Position(0, 3), legalMoves);
-        Assert.True(game.TryMove(new Position(4, 3), new Position(0, 3), out var error), error);
+        Assert.DoesNotContain(new Position(0, 3), legalMoves);
+        Assert.True(game.TryMove(new Position(4, 3), new Position(1, 3), out var error), error);
         Assert.Null(game.Board[new Position(2, 3)]);
-        Assert.True(game.Board[new Position(0, 3)]?.IsKing);
+        Assert.True(game.Board[new Position(1, 3)]?.IsKing);
         Assert.Equal(PieceColor.Black, game.CurrentPlayer);
     }
 
@@ -348,6 +348,139 @@ public sealed class GameTests
         Assert.False(game.TryMove(new Position(5, 4), new Position(4, 4), out _));
         Assert.True(game.TryMove(new Position(5, 0), new Position(3, 0), out var error), error);
         Assert.Null(game.Board[new Position(4, 0)]);
+    }
+
+
+    [Fact]
+    public void MandatoryCapture_RequiresPathWithMaximumNumberOfCaptures()
+    {
+        var game = new Game();
+        LoadPosition(game, """
+        {
+          "CurrentPlayer": 0,
+          "Pieces": [
+            { "Row": 5, "Column": 0, "Color": 0, "IsKing": false },
+            { "Row": 5, "Column": 4, "Color": 0, "IsKing": false },
+            { "Row": 4, "Column": 0, "Color": 1, "IsKing": false },
+            { "Row": 3, "Column": 1, "Color": 1, "IsKing": false },
+            { "Row": 4, "Column": 4, "Color": 1, "IsKing": false },
+            { "Row": 0, "Column": 7, "Color": 1, "IsKing": false }
+          ],
+          "History": []
+        }
+        """);
+
+        Assert.Contains(new Position(3, 0), game.GetLegalMoves(new Position(5, 0)));
+        Assert.Empty(game.GetLegalMoves(new Position(5, 4)));
+        Assert.False(game.TryMove(new Position(5, 4), new Position(3, 4), out _));
+    }
+
+    [Fact]
+    public void King_CannotReverseDirectionDuringCaptureChain()
+    {
+        var game = new Game();
+        LoadPosition(game, """
+        {
+          "CurrentPlayer": 0,
+          "Pieces": [
+            { "Row": 4, "Column": 3, "Color": 0, "IsKing": true },
+            { "Row": 3, "Column": 3, "Color": 1, "IsKing": false },
+            { "Row": 5, "Column": 3, "Color": 1, "IsKing": false },
+            { "Row": 0, "Column": 7, "Color": 1, "IsKing": false }
+          ],
+          "History": []
+        }
+        """);
+
+        Assert.Contains(new Position(2, 3), game.GetLegalMoves(new Position(4, 3)));
+        Assert.Contains(new Position(6, 3), game.GetLegalMoves(new Position(4, 3)));
+
+        Assert.True(game.TryMove(new Position(4, 3), new Position(2, 3), out var error), error);
+
+        Assert.Equal(new Position(2, 3), game.ForcedCapturePosition);
+        Assert.DoesNotContain(new Position(6, 3), game.GetLegalMoves(new Position(2, 3)));
+    }
+
+    [Fact]
+    public void Man_ReachingPromotionRowDuringCaptureChain_RemainsManUntilChainEnds()
+    {
+        var game = new Game();
+        LoadPosition(game, """
+        {
+          "CurrentPlayer": 0,
+          "Pieces": [
+            { "Row": 2, "Column": 1, "Color": 0, "IsKing": false },
+            { "Row": 1, "Column": 1, "Color": 1, "IsKing": false },
+            { "Row": 0, "Column": 2, "Color": 1, "IsKing": false },
+            { "Row": 7, "Column": 7, "Color": 1, "IsKing": false }
+          ],
+          "History": []
+        }
+        """);
+
+        Assert.True(game.TryMove(new Position(2, 1), new Position(0, 1), out var firstError), firstError);
+        Assert.False(game.Board[new Position(0, 1)]!.IsKing);
+        Assert.Equal(new Position(0, 1), game.ForcedCapturePosition);
+        Assert.Contains(new Position(0, 3), game.GetLegalMoves(new Position(0, 1)));
+
+        Assert.True(game.TryMove(new Position(0, 1), new Position(0, 3), out var secondError), secondError);
+        Assert.True(game.Board[new Position(0, 3)]!.IsKing);
+        Assert.Null(game.ForcedCapturePosition);
+        Assert.Equal(PieceColor.Black, game.CurrentPlayer);
+    }
+
+    [Fact]
+    public void OnePieceEach_IsDraw()
+    {
+        var game = new Game();
+        LoadPosition(game, """
+        {
+          "CurrentPlayer": 0,
+          "Pieces": [
+            { "Row": 4, "Column": 0, "Color": 0, "IsKing": false },
+            { "Row": 2, "Column": 7, "Color": 1, "IsKing": false }
+          ],
+          "History": []
+        }
+        """);
+
+        Assert.True(game.IsDraw);
+        Assert.True(game.IsGameOver);
+        Assert.Null(game.Winner);
+    }
+
+    [Fact]
+    public void MultipleSimplePiecesAgainstOneSimplePiece_WinsImmediately()
+    {
+        var game = new Game();
+        LoadPosition(game, """
+        {
+          "CurrentPlayer": 0,
+          "Pieces": [
+            { "Row": 5, "Column": 0, "Color": 0, "IsKing": false },
+            { "Row": 5, "Column": 2, "Color": 0, "IsKing": false },
+            { "Row": 2, "Column": 7, "Color": 1, "IsKing": false }
+          ],
+          "History": []
+        }
+        """);
+
+        Assert.True(game.IsGameOver);
+        Assert.False(game.IsDraw);
+        Assert.Equal(PieceColor.White, game.Winner);
+    }
+
+    [Fact]
+    public void PlayersCanAgreeToDraw()
+    {
+        var game = new Game();
+
+        game.AgreeToDraw();
+
+        Assert.True(game.IsDraw);
+        Assert.True(game.IsGameOver);
+        Assert.Null(game.Winner);
+        Assert.False(game.TryMove(new Position(5, 0), new Position(4, 0), out _));
     }
 
     private static void LoadPosition(Game game, string json)
