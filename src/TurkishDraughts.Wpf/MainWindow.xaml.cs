@@ -534,6 +534,11 @@ public partial class MainWindow : Window
         finally
         {
             _botTurnInProgress = false;
+            // Если во время ожидания был выбран другой режим или начата новая
+            // партия, запускаем робота уже для актуального состояния игры.
+            if (_reviewIndex is null && !_game.IsGameOver && IsComputerTurn() &&
+                (_gameMode != 2 || !_botMatchPaused))
+                await RunBotTurnsAsync();
         }
     }
 
@@ -831,10 +836,10 @@ public partial class MainWindow : Window
 
     private void Load_Click(object sender, RoutedEventArgs e)
     {
-        _gameSessionVersion++;
         var dialog = new OpenFileDialog { Filter = "Сохранение игры (*.json)|*.json" };
         if (dialog.ShowDialog() == true)
         {
+            _gameSessionVersion++;
             try
             {
                 _game.LoadFromFile(dialog.FileName);
