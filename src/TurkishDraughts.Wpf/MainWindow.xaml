@@ -241,6 +241,18 @@
                     <StackPanel Grid.Row="0">
                         <TextBlock Text="ПАРАМЕТРЫ" Foreground="{DynamicResource SecondaryTextBrush}"
                                    FontSize="11" FontWeight="Bold" Margin="2,0,0,12"/>
+                        <TextBlock Text="РЕЖИМ ИГРЫ" Foreground="{DynamicResource SecondaryTextBrush}"
+                                   FontSize="11" FontWeight="Bold" Margin="2,0,0,7"/>
+                        <ComboBox x:Name="GameModeComboBox" SelectedIndex="0" Margin="0,0,0,8"
+                                  SelectionChanged="GameMode_Changed">
+                            <ComboBoxItem Content="Игрок против игрока"/>
+                            <ComboBoxItem Content="Игрок против робота"/>
+                            <ComboBoxItem Content="Робот против робота"/>
+                        </ComboBox>
+                        <Button x:Name="BotPauseButton" Content="Пауза роботов"
+                                Style="{StaticResource QuietButtonStyle}" Margin="0,0,0,12"
+                                Click="BotPause_Click" Visibility="Collapsed"/>
+
                         <CheckBox x:Name="HintsCheckBox" Content="Подсказки доступных ходов"
                                   IsChecked="True" Checked="Settings_Changed" Unchecked="Settings_Changed"/>
                         <ComboBox x:Name="ThemeComboBox" SelectedIndex="0" Margin="0,8,0,20"

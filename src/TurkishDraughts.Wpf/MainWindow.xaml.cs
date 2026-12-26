@@ -21,6 +21,11 @@ public partial class MainWindow : Window
     private bool _lightTheme;
     private bool _settingsLoaded;
     private bool _isAnimating;
+    private int _gameMode;
+    private int _gameSessionVersion;
+    private bool _botMatchPaused = true;
+    private bool _botTurnInProgress;
+    private bool _modeInitialized;
     private static readonly string SettingsPath = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "TurkishDraughts", "settings.json");
@@ -39,6 +44,7 @@ public partial class MainWindow : Window
         _settingsLoaded = true;
         ApplyTheme();
         RenderBoard();
+        _modeInitialized = true;
     }
 
     private readonly string?[] _renderedCellStates = new string?[Board.Size * Board.Size];
@@ -173,6 +179,7 @@ public partial class MainWindow : Window
         }
 
         var playerName = _game.CurrentPlayer == PieceColor.White ? "белые" : "чёрные";
+        var turnLabel = IsComputerTurn() ? $"Ход робота ({playerName})" : $"Ход: {playerName}";
         StatusText.Text = _reviewIndex is int positionIndex
             ? $"Просмотр истории · {positionIndex} из {_game.History.Count}"
             : _game.IsGameOver
@@ -181,7 +188,7 @@ public partial class MainWindow : Window
                 ? "Продолжай взятие этой же шашкой!"
                 : _selected is not null && _legalMoves.Count == 0
                     ? "У этой шашки нет доступных ходов — выбери другую"
-                    : $"Ход: {playerName} · Ходов: {_game.History.Count}";
+                    : $"{turnLabel} · Ходов: {_game.History.Count}";
         HistoryList.ItemsSource = BuildHistoryEntries(_game.History);
         HistoryPositionText.Text = _reviewIndex is int currentIndex
             ? currentIndex == 0 ? "Начальная позиция" : $"После хода {currentIndex}"
@@ -347,7 +354,7 @@ public partial class MainWindow : Window
 
     private async void Cell_Click(object sender, RoutedEventArgs e)
     {
-        if (_isAnimating || _reviewIndex is not null || _game.IsGameOver)
+        if (_isAnimating || _reviewIndex is not null || _game.IsGameOver || IsComputerTurn())
             return;
 
         if (sender is not Button { Tag: Position position })
@@ -401,6 +408,8 @@ public partial class MainWindow : Window
                 MessageBox.Show(GetGameOverMessage(),
                     _game.IsDraw ? "Ничья" : "Победа",
                     MessageBoxButton.OK, MessageBoxImage.Information);
+            else
+                await RunBotTurnsAsync();
             return;
         }
 
@@ -449,12 +458,132 @@ public partial class MainWindow : Window
         RenderBoard();
     }
 
-    private void NewGame_Click(object sender, RoutedEventArgs e)
+    private async void NewGame_Click(object sender, RoutedEventArgs e)
     {
+        _gameSessionVersion++;
         _reviewIndex = null;
         _selected = null;
         _legalMoves = [];
         _game.Reset();
+        if (_gameMode == 2)
+        {
+            _botMatchPaused = false;
+            BotPauseButton.Content = "Пауза роботов";
+            await RunBotTurnsAsync();
+        }
+    }
+
+    private async void GameMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_modeInitialized || GameModeComboBox is null)
+            return;
+
+        _gameMode = GameModeComboBox.SelectedIndex;
+        _gameSessionVersion++;
+        _reviewIndex = null;
+        _selected = null;
+        _legalMoves = [];
+        _botMatchPaused = _gameMode != 2;
+        BotPauseButton.Visibility = _gameMode == 2 ? Visibility.Visible : Visibility.Collapsed;
+        BotPauseButton.Content = "Пауза роботов";
+        _game.Reset();
+        RenderBoard();
+
+        if (_gameMode == 2)
+            await RunBotTurnsAsync();
+    }
+
+    private async void BotPause_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gameMode != 2 || _game.IsGameOver)
+            return;
+
+        _botMatchPaused = !_botMatchPaused;
+        BotPauseButton.Content = _botMatchPaused ? "Продолжить роботов" : "Пауза роботов";
+        if (!_botMatchPaused)
+            await RunBotTurnsAsync();
+    }
+
+    private bool IsComputerTurn() =>
+        _gameMode == 2 || (_gameMode == 1 && _game.CurrentPlayer == PieceColor.Black);
+
+    private async Task RunBotTurnsAsync()
+    {
+        if (_botTurnInProgress)
+            return;
+
+        _botTurnInProgress = true;
+        var session = _gameSessionVersion;
+        try
+        {
+            while (session == _gameSessionVersion &&
+                   _reviewIndex is null &&
+                   !_game.IsGameOver &&
+                   IsComputerTurn() &&
+                   (_gameMode != 2 || !_botMatchPaused))
+            {
+                await Task.Delay(450);
+                if (session != _gameSessionVersion || _reviewIndex is not null ||
+                    _game.IsGameOver || !IsComputerTurn() ||
+                    (_gameMode == 2 && _botMatchPaused))
+                    break;
+
+                await PerformRandomBotMoveAsync();
+            }
+        }
+        finally
+        {
+            _botTurnInProgress = false;
+        }
+    }
+
+    private async Task PerformRandomBotMoveAsync()
+    {
+        // Робот использует только допустимые ходы, рассчитанные игровым движком.
+        // Если началось цепное взятие, следующий сегмент выбирается для той же шашки.
+        while (!_game.IsGameOver && IsComputerTurn())
+        {
+            var possibleMoves = _game.Board.Pieces
+                .Where(item => item.Piece.Color == _game.CurrentPlayer)
+                .SelectMany(item => _game.GetLegalMoves(item.Position)
+                    .Select(to => (From: item.Position, To: to)))
+                .ToList();
+
+            if (possibleMoves.Count == 0)
+                break;
+
+            var move = possibleMoves[Random.Shared.Next(possibleMoves.Count)];
+            _isAnimating = true;
+            try
+            {
+                var capturedPosition = FindCapturedPositionForAnimation(move.From, move.To);
+                if (capturedPosition is { } captured)
+                    await AnimateCaptureAsync(captured);
+                await AnimateMoveAsync(move.From, move.To);
+
+                var movingPiece = _game.Board[move.From];
+                var wasKing = movingPiece?.IsKing ?? true;
+                if (_game.TryMove(move.From, move.To, out _) &&
+                    !wasKing && movingPiece?.IsKing == true)
+                    await AnimatePromotionAsync(move.To);
+            }
+            finally
+            {
+                _isAnimating = false;
+                RenderBoard();
+            }
+
+            if (_game.IsGameOver)
+            {
+                MessageBox.Show(GetGameOverMessage(),
+                    _game.IsDraw ? "Ничья" : "Победа",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                break;
+            }
+
+            if (_game.ForcedCapturePosition is null)
+                break;
+        }
     }
 
     private void PreviousHistory_Click(object sender, RoutedEventArgs e)
@@ -477,12 +606,13 @@ public partial class MainWindow : Window
         RenderBoard();
     }
 
-    private void ReturnToGame_Click(object sender, RoutedEventArgs e)
+    private async void ReturnToGame_Click(object sender, RoutedEventArgs e)
     {
         _reviewIndex = null;
         _selected = null;
         _legalMoves = [];
         RenderBoard();
+        await RunBotTurnsAsync();
     }
 
     private void Settings_Changed(object sender, RoutedEventArgs e)
@@ -701,6 +831,7 @@ public partial class MainWindow : Window
 
     private void Load_Click(object sender, RoutedEventArgs e)
     {
+        _gameSessionVersion++;
         var dialog = new OpenFileDialog { Filter = "Сохранение игры (*.json)|*.json" };
         if (dialog.ShowDialog() == true)
         {
