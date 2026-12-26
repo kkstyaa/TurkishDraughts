@@ -406,6 +406,22 @@ public sealed class GameTests
         Assert.Equal(new Position(2, 3), game.ForcedCapturePosition);
         Assert.Contains(new Position(2, 5), game.GetLegalMoves(new Position(2, 3)));
         Assert.DoesNotContain(new Position(6, 3), game.GetLegalMoves(new Position(2, 3)));
+
+        var savePath = Path.Combine(Path.GetTempPath(), $"draughts-king-chain-{Guid.NewGuid():N}.json");
+        try
+        {
+            game.SaveToFile(savePath);
+            var restored = new Game();
+            restored.LoadFromFile(savePath);
+
+            Assert.Equal(new Position(2, 3), restored.ForcedCapturePosition);
+            Assert.Contains(new Position(2, 5), restored.GetLegalMoves(new Position(2, 3)));
+            Assert.DoesNotContain(new Position(6, 3), restored.GetLegalMoves(new Position(2, 3)));
+        }
+        finally
+        {
+            if (File.Exists(savePath)) File.Delete(savePath);
+        }
     }
 
     [Fact]
