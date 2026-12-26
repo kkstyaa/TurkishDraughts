@@ -561,7 +561,7 @@ public sealed class GameTests
         var game = new Game();
         var pieces = string.Join(",\n", Enumerable.Range(0, 8)
             .Select(column => $"{{ \"Row\": 0, \"Column\": {column}, \"Color\": 0, \"IsKing\": false }}"));
-        LoadPosition(game, $"""
+        LoadPosition(game, $$"""
         {
           "CurrentPlayer": 0,
           "Pieces": [
@@ -583,7 +583,7 @@ public sealed class GameTests
         var game = new Game();
         var pieces = string.Join(",\n", Enumerable.Range(0, 8)
             .Select(column => $"{{ \"Row\": 7, \"Column\": {column}, \"Color\": 1, \"IsKing\": false }}"));
-        LoadPosition(game, $"""
+        LoadPosition(game, $$"""
         {
           "CurrentPlayer": 1,
           "Pieces": [
