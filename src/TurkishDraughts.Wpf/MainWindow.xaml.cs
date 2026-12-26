@@ -356,7 +356,7 @@ public partial class MainWindow : Window
                 {
                     // Подсветка превращения появляется только после завершения
                     // всей цепочки взятий, когда движок действительно повысил шашку.
-                    await AnimatePromotionAsync(from);
+                    await AnimatePromotionAsync(position);
                 }
             }
             finally
