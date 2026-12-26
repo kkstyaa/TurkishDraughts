@@ -41,9 +41,10 @@ public partial class MainWindow : Window
         RenderBoard();
     }
 
+    private readonly string?[] _renderedCellStates = new string?[Board.Size * Board.Size];
+
     private void RenderBoard()
     {
-        BoardGrid.Children.Clear();
         var displayBoard = _reviewIndex is int reviewIndex
             ? _game.GetBoardAtHistoryIndex(reviewIndex)
             : _game.Board;
@@ -57,7 +58,20 @@ public partial class MainWindow : Window
         for (var column = 0; column < Board.Size; column++)
         {
             var position = new Position(row, column);
+            var index = row * Board.Size + column;
             var piece = displayBoard[position];
+            var isSelectedPiece = _selected == position;
+            var cellState = piece is null
+                ? "empty"
+                : $"{piece.Color}:{piece.IsKing}:{isSelectedPiece}";
+
+            // Создаём кнопки клеток только один раз: повторное создание всех 64
+            // элементов при каждом ходе вызывало заметное мерцание доски.
+            var isNewButton = index >= BoardGrid.Children.Count;
+            var button = isNewButton
+                ? new Button { Padding = new Thickness(0), Tag = position }
+                : (Button)BoardGrid.Children[index];
+
             var background = _lightTheme
                 ? (row + column) % 2 == 0
                     ? Color.FromRgb(246, 235, 211)
@@ -66,83 +80,88 @@ public partial class MainWindow : Window
                     ? Color.FromRgb(224, 207, 177)
                     : Color.FromRgb(139, 103, 75);
 
-            if (_selected == position)
+            if (isSelectedPiece)
                 background = Color.FromRgb(219, 170, 72);
             else if (_showHints && _reviewIndex is null && _legalMoves.Contains(position))
                 background = Color.FromRgb(112, 166, 120);
 
-            var button = new Button
-            {
-                Background = new SolidColorBrush(background),
-                BorderBrush = _showHints && _reviewIndex is null && movablePieces.Contains(position)
-                    ? new SolidColorBrush(Color.FromRgb(255, 215, 105))
-                    : new SolidColorBrush(Color.FromRgb(55, 45, 37)),
-                BorderThickness = _showHints && _reviewIndex is null && movablePieces.Contains(position)
-                    ? new Thickness(2.5) : new Thickness(0.5),
-                Padding = new Thickness(0),
-                Tag = position,
-                ToolTip = piece is null
-                    ? (_showHints && _reviewIndex is null && _legalMoves.Contains(position) ? "Сюда можно сходить" : null)
-                    : $"{(piece.Color == PieceColor.White ? "Белая" : "Чёрная")} шашка" +
-                      (piece.IsKing ? " — дамка" : "")
-            };
+            button.Background = new SolidColorBrush(background);
+            button.BorderBrush = _showHints && _reviewIndex is null && movablePieces.Contains(position)
+                ? new SolidColorBrush(Color.FromRgb(255, 215, 105))
+                : new SolidColorBrush(Color.FromRgb(55, 45, 37));
+            button.BorderThickness = _showHints && _reviewIndex is null && movablePieces.Contains(position)
+                ? new Thickness(2.5) : new Thickness(0.5);
+            button.ToolTip = piece is null
+                ? (_showHints && _reviewIndex is null && _legalMoves.Contains(position) ? "Сюда можно сходить" : null)
+                : $"{(piece.Color == PieceColor.White ? "Белая" : "Чёрная")} шашка" +
+                  (piece.IsKing ? " — дамка" : "");
 
-            if (piece is not null)
+            if (isNewButton)
             {
-                var pieceVisual = new Grid
-                {
-                    Width = 56,
-                    Height = 56,
-                    RenderTransformOrigin = new Point(0.5, 0.5),
-                    RenderTransform = new ScaleTransform(1, 1)
-                };
-                var isSelectedPiece = _selected == position;
-                var disc = new Ellipse
-                {
-                    Width = 52,
-                    Height = 52,
-                    Fill = piece.Color == PieceColor.White
-                        ? new LinearGradientBrush(Color.FromRgb(255, 255, 250), Color.FromRgb(190, 195, 199), 45)
-                        : new LinearGradientBrush(Color.FromRgb(85, 91, 101), Color.FromRgb(25, 29, 36), 45),
-                    Stroke = isSelectedPiece
-                        ? new SolidColorBrush(Color.FromRgb(255, 218, 125))
-                        : piece.Color == PieceColor.White
-                            ? new SolidColorBrush(Color.FromRgb(120, 124, 128))
-                            : new SolidColorBrush(Color.FromRgb(10, 12, 16)),
-                    StrokeThickness = isSelectedPiece ? 3 : 2,
-                    Effect = new DropShadowEffect
-                    {
-                        Color = isSelectedPiece
-                            ? Color.FromRgb(255, 196, 75)
-                            : Color.FromRgb(0, 0, 0),
-                        BlurRadius = isSelectedPiece ? 20 : 9,
-                        ShadowDepth = isSelectedPiece ? 0 : 3,
-                        Opacity = isSelectedPiece ? 0.9 : 0.42
-                    }
-                };
-                pieceVisual.Children.Add(disc);
-
-                // Небольшое увеличение при наведении помогает визуально выделить шашку.
-                button.MouseEnter += (_, _) => AnimatePiece(pieceVisual, 1.07);
-                button.MouseLeave += (_, _) => AnimatePiece(pieceVisual, 1.0);
-                if (piece.IsKing)
-                {
-                    pieceVisual.Children.Add(new TextBlock
-                    {
-                        Text = "♛",
-                        FontSize = 29,
-                        FontWeight = FontWeights.Bold,
-                        Foreground = piece.Color == PieceColor.White
-                            ? new SolidColorBrush(Color.FromRgb(75, 58, 35))
-                            : Brushes.White,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center
-                    });
-                }
-                button.Content = pieceVisual;
+                button.Click += Cell_Click;
+                BoardGrid.Children.Add(button);
             }
-            button.Click += Cell_Click;
-            BoardGrid.Children.Add(button);
+
+            // Не пересоздаём визуал шашки, если её состояние в этой клетке
+            // не изменилось. Это сохраняет стабильную отрисовку остальных фигур.
+            if (_renderedCellStates[index] != cellState)
+            {
+                button.Content = null;
+                if (piece is not null)
+                {
+                    var pieceVisual = new Grid
+                    {
+                        Width = 56,
+                        Height = 56,
+                        RenderTransformOrigin = new Point(0.5, 0.5),
+                        RenderTransform = new ScaleTransform(1, 1)
+                    };
+                    var disc = new Ellipse
+                    {
+                        Width = 52,
+                        Height = 52,
+                        Fill = piece.Color == PieceColor.White
+                            ? new LinearGradientBrush(Color.FromRgb(255, 255, 250), Color.FromRgb(190, 195, 199), 45)
+                            : new LinearGradientBrush(Color.FromRgb(85, 91, 101), Color.FromRgb(25, 29, 36), 45),
+                        Stroke = isSelectedPiece
+                            ? new SolidColorBrush(Color.FromRgb(255, 218, 125))
+                            : piece.Color == PieceColor.White
+                                ? new SolidColorBrush(Color.FromRgb(120, 124, 128))
+                                : new SolidColorBrush(Color.FromRgb(10, 12, 16)),
+                        StrokeThickness = isSelectedPiece ? 3 : 2,
+                        Effect = new DropShadowEffect
+                        {
+                            Color = isSelectedPiece
+                                ? Color.FromRgb(255, 196, 75)
+                                : Color.FromRgb(0, 0, 0),
+                            BlurRadius = isSelectedPiece ? 20 : 9,
+                            ShadowDepth = isSelectedPiece ? 0 : 3,
+                            Opacity = isSelectedPiece ? 0.9 : 0.42
+                        }
+                    };
+                    pieceVisual.Children.Add(disc);
+
+                    button.MouseEnter += (_, _) => AnimatePiece(pieceVisual, 1.07);
+                    button.MouseLeave += (_, _) => AnimatePiece(pieceVisual, 1.0);
+                    if (piece.IsKing)
+                    {
+                        pieceVisual.Children.Add(new TextBlock
+                        {
+                            Text = "♛",
+                            FontSize = 29,
+                            FontWeight = FontWeights.Bold,
+                            Foreground = piece.Color == PieceColor.White
+                                ? new SolidColorBrush(Color.FromRgb(75, 58, 35))
+                                : Brushes.White,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center
+                        });
+                    }
+                    button.Content = pieceVisual;
+                }
+
+                _renderedCellStates[index] = cellState;
+            }
         }
 
         var playerName = _game.CurrentPlayer == PieceColor.White ? "белые" : "чёрные";
