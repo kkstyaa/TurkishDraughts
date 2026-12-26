@@ -99,6 +99,16 @@ public partial class MainWindow : Window
             if (isNewButton)
             {
                 button.Click += Cell_Click;
+                button.MouseEnter += (_, _) =>
+                {
+                    if (button.Content is FrameworkElement visual)
+                        AnimatePiece(visual, 1.07);
+                };
+                button.MouseLeave += (_, _) =>
+                {
+                    if (button.Content is FrameworkElement visual)
+                        AnimatePiece(visual, 1.0);
+                };
                 BoardGrid.Children.Add(button);
             }
 
@@ -141,8 +151,6 @@ public partial class MainWindow : Window
                     };
                     pieceVisual.Children.Add(disc);
 
-                    button.MouseEnter += (_, _) => AnimatePiece(pieceVisual, 1.07);
-                    button.MouseLeave += (_, _) => AnimatePiece(pieceVisual, 1.0);
                     if (piece.IsKing)
                     {
                         pieceVisual.Children.Add(new TextBlock
