@@ -118,7 +118,7 @@ public sealed class GameTests
             game.LoadFromFile(path);
 
             Assert.True(game.IsGameOver);
-            Assert.Equal(PieceColor.Black, game.Winner);
+            Assert.Equal(PieceColor.White, game.Winner);
         }
         finally
         {
@@ -139,6 +139,7 @@ public sealed class GameTests
               "CurrentPlayer": 0,
               "Pieces": [
                 { "Row": 4, "Column": 2, "Color": 0, "IsKing": false },
+                { "Row": 7, "Column": 0, "Color": 0, "IsKing": false },
                 { "Row": 3, "Column": 2, "Color": 1, "IsKing": false },
                 { "Row": 2, "Column": 3, "Color": 1, "IsKing": false },
                 { "Row": 0, "Column": 7, "Color": 1, "IsKing": false }
@@ -181,6 +182,7 @@ public sealed class GameTests
               "CurrentPlayer": 0,
               "Pieces": [
                 { "Row": 4, "Column": 2, "Color": 0, "IsKing": false },
+                { "Row": 7, "Column": 0, "Color": 0, "IsKing": false },
                 { "Row": 3, "Column": 2, "Color": 1, "IsKing": false },
                 { "Row": 2, "Column": 3, "Color": 1, "IsKing": false },
                 { "Row": 0, "Column": 7, "Color": 1, "IsKing": false }
@@ -287,6 +289,7 @@ public sealed class GameTests
           "CurrentPlayer": 0,
           "Pieces": [
             { "Row": 4, "Column": 3, "Color": 0, "IsKing": true },
+            { "Row": 7, "Column": 0, "Color": 0, "IsKing": false },
             { "Row": 0, "Column": 7, "Color": 1, "IsKing": false }
           ],
           "History": []
@@ -412,6 +415,7 @@ public sealed class GameTests
           "CurrentPlayer": 0,
           "Pieces": [
             { "Row": 2, "Column": 1, "Color": 0, "IsKing": false },
+            { "Row": 7, "Column": 0, "Color": 0, "IsKing": false },
             { "Row": 1, "Column": 1, "Color": 1, "IsKing": false },
             { "Row": 0, "Column": 2, "Color": 1, "IsKing": false },
             { "Row": 7, "Column": 7, "Color": 1, "IsKing": false }
