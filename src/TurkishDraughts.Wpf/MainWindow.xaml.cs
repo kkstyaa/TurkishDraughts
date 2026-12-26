@@ -1,7 +1,6 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -21,7 +20,6 @@ public partial class MainWindow : Window
     private bool _showHints = true;
     private bool _lightTheme;
     private bool _settingsLoaded;
-    private bool _isAnimating;
     private int _gameMode;
     private int _gameSessionVersion;
     private bool _botMatchPaused = true;
@@ -230,174 +228,6 @@ public partial class MainWindow : Window
             $"Ходы: {_game.History.Count} · Взятия: {captures} · Превращения в дамку: {promotions}";
     }
 
-    private async Task AnimateMoveAsync(Position from, Position to)
-    {
-        var sourceIndex = from.Row * Board.Size + from.Column;
-        var targetIndex = to.Row * Board.Size + to.Column;
-        if (sourceIndex < 0 || sourceIndex >= BoardGrid.Children.Count ||
-            targetIndex < 0 || targetIndex >= BoardGrid.Children.Count ||
-            BoardGrid.Children[sourceIndex] is not Button sourceButton ||
-            BoardGrid.Children[targetIndex] is not Button targetButton ||
-            sourceButton.Content is not Grid pieceVisual)
-            return;
-
-        // A cell clips its content, so translating the piece inside the source
-        // button makes it disappear as soon as it leaves that cell. Move the
-        // actual visual into an adorner spanning the whole board instead.
-        var layer = AdornerLayer.GetAdornerLayer(BoardGrid);
-        if (layer is null)
-            return;
-
-        var origin = sourceButton.TransformToAncestor(BoardGrid).Transform(new Point(0, 0));
-        var destination = targetButton.TransformToAncestor(BoardGrid).Transform(new Point(0, 0));
-        var bounds = new Rect(origin, new Size(sourceButton.ActualWidth, sourceButton.ActualHeight));
-        sourceButton.Content = null;
-
-        var adorner = new MovingPieceAdorner(BoardGrid, pieceVisual, bounds);
-        layer.Add(adorner);
-
-        try
-        {
-            var translation = new TranslateTransform();
-            pieceVisual.RenderTransform = translation;
-            pieceVisual.RenderTransformOrigin = new Point(0.5, 0.5);
-            var completion = new TaskCompletionSource();
-            var xAnimation = new DoubleAnimation(destination.X - origin.X,
-                TimeSpan.FromMilliseconds(320))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
-            };
-            var yAnimation = new DoubleAnimation(destination.Y - origin.Y,
-                TimeSpan.FromMilliseconds(320))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
-            };
-            yAnimation.Completed += (_, _) => completion.TrySetResult();
-            translation.BeginAnimation(TranslateTransform.XProperty, xAnimation);
-            translation.BeginAnimation(TranslateTransform.YProperty, yAnimation);
-            await completion.Task;
-        }
-        finally
-        {
-            layer.Remove(adorner);
-            pieceVisual.BeginAnimation(OpacityProperty, null);
-            pieceVisual.RenderTransform = new ScaleTransform(1, 1);
-            targetButton.Content = pieceVisual;
-        }
-    }
-
-    private sealed class MovingPieceAdorner : Adorner
-    {
-        private readonly VisualCollection _visuals;
-        private readonly Grid _piece;
-        private readonly Rect _bounds;
-
-        public MovingPieceAdorner(UIElement adornedElement, Grid piece, Rect bounds)
-            : base(adornedElement)
-        {
-            _piece = piece;
-            _bounds = bounds;
-            IsHitTestVisible = false;
-            _visuals = new VisualCollection(this) { piece };
-        }
-
-        protected override int VisualChildrenCount => _visuals.Count;
-        protected override Visual GetVisualChild(int index) => _visuals[index];
-
-        protected override Size MeasureOverride(Size constraint)
-        {
-            _piece.Measure(_bounds.Size);
-            return _bounds.Size;
-        }
-
-        protected override Size ArrangeOverride(Size finalSize)
-        {
-            _piece.Arrange(_bounds);
-            return finalSize;
-        }
-    }
-
-    private async Task AnimateCaptureAsync(Position capturedPosition)
-    {
-        var index = capturedPosition.Row * Board.Size + capturedPosition.Column;
-        if (index < 0 || index >= BoardGrid.Children.Count ||
-            BoardGrid.Children[index] is not Button button ||
-            button.Content is not FrameworkElement victimVisual)
-            return;
-
-        var completion = new TaskCompletionSource();
-        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(170))
-        {
-            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn }
-        };
-        var shrink = new DoubleAnimation(1, 0.55, TimeSpan.FromMilliseconds(170))
-        {
-            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn }
-        };
-        fade.Completed += (_, _) => completion.TrySetResult();
-        victimVisual.BeginAnimation(OpacityProperty, fade);
-        victimVisual.RenderTransformOrigin = new Point(0.5, 0.5);
-        victimVisual.RenderTransform = new ScaleTransform(1, 1);
-        victimVisual.RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, shrink);
-        victimVisual.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, shrink);
-        await completion.Task;
-    }
-
-    private async Task AnimatePromotionAsync(Position from)
-    {
-        var index = from.Row * Board.Size + from.Column;
-        if (index < 0 || index >= BoardGrid.Children.Count ||
-            BoardGrid.Children[index] is not Button button ||
-            button.Content is not Grid pieceVisual)
-            return;
-
-        // Один мягкий импульс свечения вместо резкого мигания.
-        var halo = new Ellipse
-        {
-            Width = 58,
-            Height = 58,
-            Fill = new SolidColorBrush(Color.FromArgb(38, 255, 205, 105)),
-            Stroke = new SolidColorBrush(Color.FromRgb(255, 211, 125)),
-            StrokeThickness = 2.5,
-            Opacity = 0,
-            IsHitTestVisible = false
-        };
-        pieceVisual.Children.Add(halo);
-
-        var completion = new TaskCompletionSource();
-        var fade = new DoubleAnimation
-        {
-            From = 0,
-            To = 0.85,
-            Duration = TimeSpan.FromMilliseconds(320),
-            AutoReverse = true,
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
-        };
-        fade.Completed += (_, _) => completion.TrySetResult();
-        halo.BeginAnimation(OpacityProperty, fade);
-        await completion.Task;
-
-        halo.BeginAnimation(OpacityProperty, null);
-        pieceVisual.Children.Remove(halo);
-    }
-
-    private Position? FindCapturedPositionForAnimation(Position from, Position to)
-    {
-        var dr = Math.Sign(to.Row - from.Row);
-        var dc = Math.Sign(to.Column - from.Column);
-        var row = from.Row + dr;
-        var column = from.Column + dc;
-        while (row != to.Row || column != to.Column)
-        {
-            var position = new Position(row, column);
-            if (_game.Board[position] is { } piece && piece.Color != _game.CurrentPlayer)
-                return position;
-            row += dr;
-            column += dc;
-        }
-        return null;
-    }
-
     private static void AnimatePiece(FrameworkElement pieceVisual, double targetScale)
     {
         if (pieceVisual.RenderTransform is not ScaleTransform scale)
@@ -416,7 +246,7 @@ public partial class MainWindow : Window
 
     private async void Cell_Click(object sender, RoutedEventArgs e)
     {
-        if (_isAnimating || _reviewIndex is not null || _game.IsGameOver || IsComputerTurn())
+        if (_reviewIndex is not null || _game.IsGameOver || IsComputerTurn())
             return;
 
         if (sender is not Button { Tag: Position position })
