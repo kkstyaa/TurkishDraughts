@@ -472,11 +472,20 @@ public partial class MainWindow : Window
 
     private async void NewGame_Click(object sender, RoutedEventArgs e)
     {
+        // Останавливаем текущую автоматическую партию, пока открыто окно выбора.
+        _gameSessionVersion++;
+        var wasBotMatchRunning = _gameMode == 2 && !_botMatchPaused;
+        _botMatchPaused = true;
+
         var selection = new ModeSelectionWindow(_gameMode) { Owner = this };
         if (selection.ShowDialog() != true)
+        {
+            _botMatchPaused = !wasBotMatchRunning;
+            if (wasBotMatchRunning)
+                await RunBotTurnsAsync();
             return;
+        }
 
-        _gameSessionVersion++;
         _gameMode = selection.SelectedMode;
         _reviewIndex = null;
         _selected = null;
@@ -843,7 +852,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Load_Click(object sender, RoutedEventArgs e)
+    private async void Load_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "Сохранение игры (*.json)|*.json" };
         if (dialog.ShowDialog() == true)
@@ -856,6 +865,7 @@ public partial class MainWindow : Window
                 _selected = null;
                 _legalMoves = [];
                 RenderBoard();
+                await RunBotTurnsAsync();
             }
             catch (Exception ex) { MessageBox.Show($"Не удалось загрузить игру: {ex.Message}"); }
         }
