@@ -159,8 +159,29 @@ public partial class MainWindow : Window
         HistoryPositionText.Text = _reviewIndex is int currentIndex
             ? currentIndex == 0 ? "Начальная позиция" : $"После хода {currentIndex}"
             : "Текущая партия";
+        UpdateStatistics();
         if (HistoryList.Items.Count > 0 && _reviewIndex is null)
             HistoryList.ScrollIntoView(HistoryList.Items[^1]);
+    }
+
+    private void UpdateStatistics()
+    {
+        var captures = _game.History.Count(move => move.Captured is not null);
+        var promotions = 0;
+
+        for (var i = 0; i < _game.History.Count; i++)
+        {
+            var move = _game.History[i];
+            var boardBeforeMove = _game.GetBoardAtHistoryIndex(i);
+            var piece = boardBeforeMove[move.From];
+            if (piece is { IsKing: false } &&
+                ((piece.Color == PieceColor.White && move.To.Row == 0) ||
+                 (piece.Color == PieceColor.Black && move.To.Row == Board.Size - 1)))
+                promotions++;
+        }
+
+        StatisticsText.Text =
+            $"Ходы: {_game.History.Count} · Взятия: {captures} · Превращения в дамку: {promotions}";
     }
 
     private async Task AnimateMoveAsync(Position from, Position to)
