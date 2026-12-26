@@ -149,7 +149,7 @@ public partial class MainWindow : Window
         StatusText.Text = _reviewIndex is int positionIndex
             ? $"Просмотр истории · {positionIndex} из {_game.History.Count}"
             : _game.IsGameOver
-            ? $"Победили {(_game.Winner == PieceColor.White ? "белые" : "чёрные")}!"
+            ? GetGameOverMessage()
             : _game.ForcedCapturePosition is not null
                 ? "Продолжай взятие этой же шашкой!"
                 : _selected is not null && _legalMoves.Count == 0
@@ -367,13 +367,39 @@ public partial class MainWindow : Window
             }
             RenderBoard();
             if (_game.IsGameOver)
-                MessageBox.Show(
-                    $"Игра окончена! Победили {(_game.Winner == PieceColor.White ? "белые" : "чёрные")}!",
-                    "Победа", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(GetGameOverMessage(),
+                    _game.IsDraw ? "Ничья" : "Победа",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         SelectPiece(position);
+    }
+
+
+    private string GetGameOverMessage() =>
+        _game.IsDraw
+            ? "Партия завершилась вничью."
+            : $"Победили {(_game.Winner == PieceColor.White ? "белые" : "чёрные")}!";
+
+    private void AgreeToDraw_Click(object sender, RoutedEventArgs e)
+    {
+        if (_game.IsGameOver) return;
+
+        var result = MessageBox.Show(
+            "Оба игрока согласны завершить партию вничью?",
+            "Предложение ничьей",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (result != MessageBoxResult.Yes) return;
+
+        _game.AgreeToDraw();
+        _selected = null;
+        _legalMoves = [];
+        RenderBoard();
+        MessageBox.Show(GetGameOverMessage(), "Ничья",
+            MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void SelectPiece(Position position)
