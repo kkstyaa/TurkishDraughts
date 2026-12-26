@@ -485,7 +485,8 @@ public partial class MainWindow : Window
         if (!accepted)
         {
             _botMatchPaused = !wasBotMatchRunning;
-            if (wasBotMatchRunning)
+            if (!_game.IsGameOver && IsComputerTurn() &&
+                (_gameMode != 2 || !_botMatchPaused))
                 await RunBotTurnsAsync();
             return;
         }
