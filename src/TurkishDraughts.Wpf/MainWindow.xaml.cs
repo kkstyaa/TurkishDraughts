@@ -422,66 +422,56 @@ public partial class MainWindow : Window
         if (sender is not Button { Tag: Position position })
             return;
 
-        if (_selected is null)
+        try
         {
-            SelectPiece(position);
-            return;
-        }
+            if (_selected is null || !_legalMoves.Contains(position))
+            {
+                SelectPiece(position);
+                return;
+            }
 
-        if (_legalMoves.Contains(position))
-        {
             var from = _selected.Value;
             _selected = null;
             _legalMoves = [];
 
-            _isAnimating = true;
-            try
+            if (!_game.TryMove(from, position, out var error))
             {
-                var capturedPosition = FindCapturedPositionForAnimation(from, position);
-                // Сначала шашка плавно перемещается через поле взятия.
-                // Соперник остаётся видимым до прибытия атакующей шашки.
-                await AnimateMoveAsync(from, position);
-                if (capturedPosition is { } captured)
-                    await AnimateCaptureAsync(captured);
-                var movingPiece = _game.Board[from];
-                var wasKing = movingPiece?.IsKing ?? true;
-                if (!_game.TryMove(from, position, out var error))
-                {
-                    MessageBox.Show(error ?? "Не удалось выполнить ход.", "Ход",
-                        MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                else if (!wasKing && movingPiece?.IsKing == true)
-                {
-                    // Подсветка превращения появляется только после завершения
-                    // всей цепочки взятий, когда движок действительно повысил шашку.
-                    await AnimatePromotionAsync(position);
-                }
-            }
-            finally
-            {
-                _isAnimating = false;
+                MessageBox.Show(error ?? "Не удалось выполнить ход.", "Ход",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
                 RenderBoard();
+                return;
             }
+
             if (_game.ForcedCapturePosition is { } forcedPosition)
             {
                 _selected = forcedPosition;
                 _legalMoves = _game.GetLegalMoves(forcedPosition);
             }
+
             RenderBoard();
+
             if (_game.IsGameOver)
+            {
                 MessageBox.Show(GetGameOverMessage(),
                     _game.IsDraw ? "Ничья" : "Победа",
                     MessageBoxButton.OK, MessageBoxImage.Information);
-            else
-                await RunBotTurnsAsync();
-            return;
-        }
+                return;
+            }
 
-        SelectPiece(position);
+            await RunBotTurnsAsync();
+        }
+        catch (Exception ex)
+        {
+            _selected = null;
+            _legalMoves = [];
+            RenderBoard();
+            MessageBox.Show(
+                $"Не удалось выполнить ход. Партия сохранена в текущем состоянии.\n\n{ex.Message}",
+                "Ошибка хода", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
-
-    private string GetGameOverMessage() =>
+        private string GetGameOverMessage() =>
         _game.IsDraw
             ? "Партия завершилась вничью."
             : $"Победили {(_game.Winner == PieceColor.White ? "белые" : "чёрные")}!";
@@ -616,56 +606,37 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task PerformRandomBotMoveAsync()
+    private Task PerformRandomBotMoveAsync()
     {
-        // Робот использует только допустимые ходы, рассчитанные игровым движком.
-        // Если началось цепное взятие, следующий сегмент выбирается для той же шашки.
-        while (!_game.IsGameOver && IsComputerTurn())
+        if (_game.IsGameOver || !IsComputerTurn())
+            return Task.CompletedTask;
+
+        var possibleMoves = _game.Board.Pieces
+            .Where(item => item.Piece.Color == _game.CurrentPlayer)
+            .SelectMany(item => _game.GetLegalMoves(item.Position)
+                .Select(to => (From: item.Position, To: to)))
+            .ToList();
+
+        if (possibleMoves.Count == 0)
+            return Task.CompletedTask;
+
+        var move = possibleMoves[Random.Shared.Next(possibleMoves.Count)];
+        if (!_game.TryMove(move.From, move.To, out var error))
+            throw new InvalidOperationException(error ?? "Робот выбрал недопустимый ход.");
+
+        RenderBoard();
+
+        if (_game.IsGameOver)
         {
-            var possibleMoves = _game.Board.Pieces
-                .Where(item => item.Piece.Color == _game.CurrentPlayer)
-                .SelectMany(item => _game.GetLegalMoves(item.Position)
-                    .Select(to => (From: item.Position, To: to)))
-                .ToList();
-
-            if (possibleMoves.Count == 0)
-                break;
-
-            var move = possibleMoves[Random.Shared.Next(possibleMoves.Count)];
-            _isAnimating = true;
-            try
-            {
-                var capturedPosition = FindCapturedPositionForAnimation(move.From, move.To);
-                await AnimateMoveAsync(move.From, move.To);
-                if (capturedPosition is { } captured)
-                    await AnimateCaptureAsync(captured);
-
-                var movingPiece = _game.Board[move.From];
-                var wasKing = movingPiece?.IsKing ?? true;
-                if (_game.TryMove(move.From, move.To, out _) &&
-                    !wasKing && movingPiece?.IsKing == true)
-                    await AnimatePromotionAsync(move.To);
-            }
-            finally
-            {
-                _isAnimating = false;
-                RenderBoard();
-            }
-
-            if (_game.IsGameOver)
-            {
-                MessageBox.Show(GetGameOverMessage(),
-                    _game.IsDraw ? "Ничья" : "Победа",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
-                break;
-            }
-
-            if (_game.ForcedCapturePosition is null)
-                break;
+            MessageBox.Show(GetGameOverMessage(),
+                _game.IsDraw ? "Ничья" : "Победа",
+                MessageBoxButton.OK, MessageBoxImage.Information);
         }
+
+        return Task.CompletedTask;
     }
 
-    private void PreviousHistory_Click(object sender, RoutedEventArgs e)
+        private void PreviousHistory_Click(object sender, RoutedEventArgs e)
     {
         var current = _reviewIndex ?? _game.History.Count;
         _reviewIndex = Math.Max(0, current - 1);
