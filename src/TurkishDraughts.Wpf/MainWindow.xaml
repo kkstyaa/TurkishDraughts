@@ -261,6 +261,8 @@
                                     Padding="11,8" Margin="3" Click="NextHistory_Click"/>
                             <Button Content="К партии" Style="{StaticResource QuietButtonStyle}"
                                     Padding="11,8" Margin="3" Click="ReturnToGame_Click"/>
+                            <Button Content="Экспорт .txt" Style="{StaticResource QuietButtonStyle}"
+                                    Padding="11,8" Margin="3" Click="ExportHistory_Click"/>
                         </WrapPanel>
                         <TextBlock x:Name="HistoryPositionText" Text="Текущая партия"
                                    Foreground="{DynamicResource AccentBrush}" FontSize="12"
