@@ -278,4 +278,91 @@ public sealed class GameTests
         }
     }
 
+    [Fact]
+    public void King_CanMoveMultipleSquaresAlongRankAndFile()
+    {
+        var game = new Game();
+        LoadPosition(game, """
+        {
+          "CurrentPlayer": 0,
+          "Pieces": [
+            { "Row": 4, "Column": 3, "Color": 0, "IsKing": true },
+            { "Row": 0, "Column": 7, "Color": 1, "IsKing": false }
+          ],
+          "History": []
+        }
+        """);
+
+        var moves = game.GetLegalMoves(new Position(4, 3));
+
+        Assert.Contains(new Position(1, 3), moves);
+        Assert.Contains(new Position(4, 6), moves);
+        Assert.DoesNotContain(new Position(3, 2), moves);
+    }
+
+    [Fact]
+    public void King_CanCaptureAtDistanceAndLandBeyondCapturedPiece()
+    {
+        var game = new Game();
+        LoadPosition(game, """
+        {
+          "CurrentPlayer": 0,
+          "Pieces": [
+            { "Row": 4, "Column": 3, "Color": 0, "IsKing": true },
+            { "Row": 2, "Column": 3, "Color": 1, "IsKing": false },
+            { "Row": 0, "Column": 7, "Color": 1, "IsKing": false }
+          ],
+          "History": []
+        }
+        """);
+
+        var legalMoves = game.GetLegalMoves(new Position(4, 3));
+
+        Assert.Contains(new Position(1, 3), legalMoves);
+        Assert.Contains(new Position(0, 3), legalMoves);
+        Assert.True(game.TryMove(new Position(4, 3), new Position(0, 3), out var error), error);
+        Assert.Null(game.Board[new Position(2, 3)]);
+        Assert.True(game.Board[new Position(0, 3)]?.IsKing);
+        Assert.Equal(PieceColor.Black, game.CurrentPlayer);
+    }
+
+    [Fact]
+    public void MandatoryCapture_BlocksOrdinaryMovesByOtherPieces()
+    {
+        var game = new Game();
+        LoadPosition(game, """
+        {
+          "CurrentPlayer": 0,
+          "Pieces": [
+            { "Row": 5, "Column": 0, "Color": 0, "IsKing": false },
+            { "Row": 5, "Column": 4, "Color": 0, "IsKing": false },
+            { "Row": 4, "Column": 0, "Color": 1, "IsKing": false },
+            { "Row": 0, "Column": 7, "Color": 1, "IsKing": false }
+          ],
+          "History": []
+        }
+        """);
+
+        Assert.Contains(new Position(3, 0), game.GetLegalMoves(new Position(5, 0)));
+        Assert.Empty(game.GetLegalMoves(new Position(5, 4)));
+        Assert.False(game.TryMove(new Position(5, 4), new Position(4, 4), out _));
+        Assert.True(game.TryMove(new Position(5, 0), new Position(3, 0), out var error), error);
+        Assert.Null(game.Board[new Position(4, 0)]);
+    }
+
+    private static void LoadPosition(Game game, string json)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"draughts-position-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, json);
+            game.LoadFromFile(path);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
 }
