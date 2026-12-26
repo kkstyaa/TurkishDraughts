@@ -33,11 +33,7 @@ public partial class MainWindow : Window
     {
         _gameMode = gameMode;
         InitializeComponent();
-        _game.StateChanged += (_, _) =>
-        {
-            if (!_isAnimating)
-                RenderBoard();
-        };
+        _game.StateChanged += (_, _) => RenderBoard();
         LoadSettings();
         HintsCheckBox.IsChecked = _showHints;
         ThemeComboBox.SelectedIndex = _lightTheme ? 1 : 0;
