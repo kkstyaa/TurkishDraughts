@@ -6,6 +6,8 @@ public sealed class Game
 {
     private readonly List<MoveRecord> _history = [];
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private (int Row, int Column)? _lastCaptureDirection;
+    private bool _drawAgreed;
 
     public Game()
     {
@@ -16,14 +18,18 @@ public sealed class Game
     public Board Board { get; private set; }
     public PieceColor CurrentPlayer { get; private set; }
     public Position? ForcedCapturePosition { get; private set; }
-    public bool IsGameOver => !Board.Pieces.Any(item => item.Piece.Color != CurrentPlayer) ||
-        !Board.Pieces.Any(item => item.Piece.Color == CurrentPlayer &&
-            GetLegalMoves(item.Position).Count > 0);
-    public PieceColor? Winner => IsGameOver
-        ? (CurrentPlayer == PieceColor.White ? PieceColor.Black : PieceColor.White)
-        : null;
+    public bool IsDraw => _drawAgreed || IsSinglePieceEachDraw();
+    public bool IsGameOver => IsDraw || GetRuleWinner() is not null;
+    public PieceColor? Winner => IsDraw ? null : GetRuleWinner();
     public IReadOnlyList<MoveRecord> History => _history.AsReadOnly();
     public event EventHandler? StateChanged;
+
+    public void AgreeToDraw()
+    {
+        if (IsGameOver) return;
+        _drawAgreed = true;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     public Board GetBoardAtHistoryIndex(int moveCount)
     {
@@ -41,20 +47,18 @@ public sealed class Game
         foreach (var move in _history.Take(moveCount))
         {
             var piece = board[move.From];
-            if (piece is null)
-                continue;
-
-            if (move.Captured is { } captured)
-                board[captured] = null;
-
+            if (piece is null) continue;
+            if (move.Captured is { } captured) board[captured] = null;
             board[move.From] = null;
             board[move.To] = piece;
-            if (!piece.IsKing &&
-                ((piece.Color == PieceColor.White && move.To.Row == 0) ||
-                 (piece.Color == PieceColor.Black && move.To.Row == Board.Size - 1)))
+            // A capture chain is recorded as several segments. Promotion is
+            // applied only when the complete turn has ended.
+            var nextIsSamePlayerCapture = _history.Skip(move.Number)
+                .Take(1).Any(next => next.Player == move.Player && next.Captured is not null);
+            if (!nextIsSamePlayerCapture && !piece.IsKing &&
+                IsPromotionRow(piece.Color, move.To.Row))
                 piece.IsKing = true;
         }
-
         return board;
     }
 
@@ -65,6 +69,9 @@ public sealed class Game
             CurrentPlayer = CurrentPlayer,
             ForcedCaptureRow = ForcedCapturePosition?.Row,
             ForcedCaptureColumn = ForcedCapturePosition?.Column,
+            LastCaptureDirectionRow = _lastCaptureDirection?.Row,
+            LastCaptureDirectionColumn = _lastCaptureDirection?.Column,
+            DrawAgreed = _drawAgreed,
             Pieces = Board.Pieces.Select(item => new SavedPiece
             {
                 Row = item.Position.Row,
@@ -84,15 +91,12 @@ public sealed class Game
         var state = JsonSerializer.Deserialize<SavedGame>(json)
             ?? throw new InvalidDataException("Файл сохранения пуст или повреждён.");
 
-        // Сначала проверяем весь файл. Текущая партия не меняется,
-        // пока не убедимся, что сохранение имеет корректную структуру.
         if (!Enum.IsDefined(state.CurrentPlayer) || state.Pieces is null || state.History is null)
             throw new InvalidDataException("В сохранении отсутствуют обязательные данные или указан неизвестный игрок.");
 
         if (state.Pieces.Count > Board.Size * Board.Size ||
             state.Pieces.Any(p => p is null || p.Row < 0 || p.Row >= Board.Size ||
-                                  p.Column < 0 || p.Column >= Board.Size ||
-                                  !Enum.IsDefined(p.Color)) ||
+                                  p.Column < 0 || p.Column >= Board.Size || !Enum.IsDefined(p.Color)) ||
             state.Pieces.GroupBy(p => (p.Row, p.Column)).Any(group => group.Count() > 1))
             throw new InvalidDataException("Некорректная расстановка фигур.");
 
@@ -114,6 +118,13 @@ public sealed class Game
                               state.ForcedCaptureColumn.Value >= Board.Size)))
             throw new InvalidDataException("Некорректная позиция обязательного продолжения взятия.");
 
+        var hasDirectionRow = state.LastCaptureDirectionRow.HasValue;
+        var hasDirectionColumn = state.LastCaptureDirectionColumn.HasValue;
+        if (hasDirectionRow != hasDirectionColumn ||
+            (hasDirectionRow && !IsUnitDirection(state.LastCaptureDirectionRow!.Value,
+                state.LastCaptureDirectionColumn!.Value)))
+            throw new InvalidDataException("Некорректное направление цепного взятия.");
+
         var loadedBoard = new Board();
         foreach (var item in state.Pieces)
             loadedBoard[new Position(item.Row, item.Column)] = new Piece(item.Color, item.IsKing);
@@ -121,8 +132,7 @@ public sealed class Game
         Position? loadedForcedPosition = hasForcedRow
             ? new Position(state.ForcedCaptureRow!.Value, state.ForcedCaptureColumn!.Value)
             : null;
-        if (loadedForcedPosition is { } forced &&
-            loadedBoard[forced]?.Color != state.CurrentPlayer)
+        if (loadedForcedPosition is { } forced && loadedBoard[forced]?.Color != state.CurrentPlayer)
             throw new InvalidDataException("На позиции продолжения взятия нет шашки текущего игрока.");
 
         Board.Clear();
@@ -130,6 +140,10 @@ public sealed class Game
             Board[item.Position] = new Piece(item.Piece.Color, item.Piece.IsKing);
         CurrentPlayer = state.CurrentPlayer;
         ForcedCapturePosition = loadedForcedPosition;
+        _lastCaptureDirection = hasDirectionRow
+            ? (state.LastCaptureDirectionRow!.Value, state.LastCaptureDirectionColumn!.Value)
+            : null;
+        _drawAgreed = state.DrawAgreed;
         _history.Clear();
         _history.AddRange(state.History.OrderBy(move => move.Number));
         StateChanged?.Invoke(this, EventArgs.Empty);
@@ -141,6 +155,9 @@ public sealed class Game
         public PieceColor CurrentPlayer { get; set; }
         public int? ForcedCaptureRow { get; set; }
         public int? ForcedCaptureColumn { get; set; }
+        public int? LastCaptureDirectionRow { get; set; }
+        public int? LastCaptureDirectionColumn { get; set; }
+        public bool DrawAgreed { get; set; }
         public List<SavedPiece> Pieces { get; set; } = [];
         public List<MoveRecord> History { get; set; } = [];
     }
@@ -166,20 +183,35 @@ public sealed class Game
 
         CurrentPlayer = PieceColor.White;
         ForcedCapturePosition = null;
+        _lastCaptureDirection = null;
+        _drawAgreed = false;
         _history.Clear();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public IReadOnlyList<Position> GetLegalMoves(Position from)
     {
-        if (!from.IsInside || Board[from] is not { } piece || piece.Color != CurrentPlayer)
+        if (IsDraw || !from.IsInside || Board[from] is not { } piece || piece.Color != CurrentPlayer)
             return [];
         if (ForcedCapturePosition is { } forced && from != forced)
             return [];
 
-        var captures = GetCaptures(from, piece);
-        if (captures.Count > 0) return captures;
-        if (HasAnyCapture(CurrentPlayer)) return [];
+        var captures = GetCaptures(Board, from, piece,
+            ForcedCapturePosition is null ? null : _lastCaptureDirection);
+        if (ForcedCapturePosition is not null)
+            return FilterMaximumCaptures(Board, from, piece, captures,
+                _lastCaptureDirection);
+
+        var allPieces = Board.Pieces.Where(item => item.Piece.Color == CurrentPlayer).ToList();
+        var maximum = allPieces
+            .SelectMany(item => GetCaptures(Board, item.Position, item.Piece, null)
+                .Select(move => 1 + GetMaximumFurtherCaptures(
+                    Board, item.Position, move, item.Piece, null)))
+            .DefaultIfEmpty(0)
+            .Max();
+
+        if (maximum > 0)
+            return FilterMaximumCaptures(Board, from, piece, captures, null, maximum);
 
         var moves = new List<Position>();
         foreach (var (dr, dc) in Directions(piece))
@@ -198,12 +230,16 @@ public sealed class Game
     public bool TryMove(Position from, Position to, out string? error)
     {
         error = null;
+        if (IsGameOver)
+        {
+            error = "Игра уже завершена.";
+            return false;
+        }
         if (!from.IsInside || !to.IsInside)
         {
             error = "Клетка находится за пределами доски.";
             return false;
         }
-
         if (!GetLegalMoves(from).Contains(to))
         {
             error = "Недопустимый ход или взятие.";
@@ -211,43 +247,94 @@ public sealed class Game
         }
 
         var piece = Board[from]!;
-        Position? captured = FindCapturedPosition(from, to, piece);
-        if (captured is { } capturedPosition) Board[capturedPosition] = null;
+        var captured = FindCapturedPosition(Board, from, to, piece);
+        var direction = (Math.Sign(to.Row - from.Row), Math.Sign(to.Column - from.Column));
+
+        if (captured is { } capturedPosition)
+            Board[capturedPosition] = null;
 
         Board[to] = piece;
         Board[from] = null;
-        if (!piece.IsKing &&
-            ((piece.Color == PieceColor.White && to.Row == 0) ||
-             (piece.Color == PieceColor.Black && to.Row == Board.Size - 1)))
-            piece.IsKing = true;
 
         _history.Add(new MoveRecord(_history.Count + 1, CurrentPlayer,
             from, to, captured, DateTimeOffset.UtcNow));
 
-        if (captured is not null && GetCaptures(to, piece).Count > 0)
+        if (captured is not null)
         {
-            ForcedCapturePosition = to;
+            _lastCaptureDirection = direction;
+            var furtherCaptures = GetCaptures(Board, to, piece, _lastCaptureDirection);
+            if (furtherCaptures.Count > 0)
+            {
+                ForcedCapturePosition = to;
+            }
+            else
+            {
+                FinishTurn(piece, to);
+            }
         }
         else
         {
-            ForcedCapturePosition = null;
-            CurrentPlayer = CurrentPlayer == PieceColor.White ? PieceColor.Black : PieceColor.White;
+            FinishTurn(piece, to);
         }
+
         StateChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
-    private Position? FindCapturedPosition(Position from, Position to, Piece piece)
+    private void FinishTurn(Piece piece, Position position)
+    {
+        if (!piece.IsKing && IsPromotionRow(piece.Color, position.Row))
+            piece.IsKing = true;
+
+        ForcedCapturePosition = null;
+        _lastCaptureDirection = null;
+        CurrentPlayer = CurrentPlayer == PieceColor.White ? PieceColor.Black : PieceColor.White;
+    }
+
+    private List<Position> FilterMaximumCaptures(
+        Board board, Position from, Piece piece, List<Position> candidates,
+        (int Row, int Column)? previousDirection, int? requiredMaximum = null)
+    {
+        if (candidates.Count == 0) return [];
+        var maximum = requiredMaximum ?? candidates
+            .Max(to => 1 + GetMaximumFurtherCaptures(board, from, to, piece, previousDirection));
+
+        return candidates.Where(to =>
+            1 + GetMaximumFurtherCaptures(board, from, to, piece, previousDirection) == maximum).ToList();
+    }
+
+    private int GetMaximumFurtherCaptures(
+        Board board, Position from, Position to, Piece piece,
+        (int Row, int Column)? previousDirection)
+    {
+        var captured = FindCapturedPosition(board, from, to, piece);
+        if (captured is null) return 0;
+
+        var nextBoard = board.Clone();
+        nextBoard[captured.Value] = null;
+        nextBoard[from] = null;
+        nextBoard[to] = new Piece(piece.Color, piece.IsKing);
+
+        var direction = (Math.Sign(to.Row - from.Row), Math.Sign(to.Column - from.Column));
+        var nextMoves = GetCaptures(nextBoard, to, nextBoard[to]!, direction);
+        if (nextMoves.Count == 0) return 0;
+
+        return nextMoves.Max(next =>
+            1 + GetMaximumFurtherCaptures(nextBoard, to, next, nextBoard[to]!, direction));
+    }
+
+    private static Position? FindCapturedPosition(Board board, Position from, Position to, Piece piece)
     {
         var dr = Math.Sign(to.Row - from.Row);
         var dc = Math.Sign(to.Column - from.Column);
         if (dr != 0 && dc != 0) return null;
+
         var row = from.Row + dr;
         var column = from.Column + dc;
         while (row != to.Row || column != to.Column)
         {
             var position = new Position(row, column);
-            if (Board[position] is { } found && found.Color != piece.Color)
+            if (board[position] is { } found && found.Color != piece.Color)
                 return position;
             row += dr;
             column += dc;
@@ -255,49 +342,90 @@ public sealed class Game
         return null;
     }
 
-    private bool HasAnyCapture(PieceColor color) =>
-        Board.Pieces.Any(item => item.Piece.Color == color &&
-            GetCaptures(item.Position, item.Piece).Count > 0);
-
-    private List<Position> GetCaptures(Position from, Piece piece)
+    private static List<Position> GetCaptures(
+        Board board, Position from, Piece piece,
+        (int Row, int Column)? previousDirection)
     {
         var result = new List<Position>();
         foreach (var (dr, dc) in Directions(piece))
         {
-            var row = from.Row + dr;
-            var column = from.Column + dc;
+            if (piece.IsKing && previousDirection is { } previous &&
+                dr == -previous.Row && dc == -previous.Column)
+                continue;
 
+            var enemyPosition = new Position(from.Row + dr, from.Column + dc);
             if (!piece.IsKing)
             {
-                var enemyPosition = new Position(row, column);
-                var landing = new Position(row + dr, column + dc);
+                var landing = new Position(enemyPosition.Row + dr, enemyPosition.Column + dc);
                 if (enemyPosition.IsInside && landing.IsInside &&
-                    Board[enemyPosition] is { } enemy && enemy.Color != piece.Color &&
-                    Board[landing] is null)
+                    board[enemyPosition] is { } enemy && enemy.Color != piece.Color &&
+                    board[landing] is null)
                     result.Add(landing);
                 continue;
             }
 
-            Position? enemyFound = null;
-            while (new Position(row, column).IsInside)
+            var row = from.Row + dr;
+            var column = from.Column + dc;
+            while (new Position(row, column).IsInside && board[new Position(row, column)] is null)
             {
-                var current = new Position(row, column);
-                if (Board[current] is { } occupant)
-                {
-                    if (enemyFound is not null || occupant.Color == piece.Color)
-                        break;
-                    enemyFound = current;
-                }
-                else if (enemyFound is not null)
-                {
-                    result.Add(current);
-                }
                 row += dr;
                 column += dc;
             }
+
+            var target = new Position(row, column);
+            if (!target.IsInside || board[target] is not { } targetPiece ||
+                targetPiece.Color == piece.Color)
+                continue;
+
+            // In Turkish draughts the square immediately beyond the captured
+            // piece must be empty; the king lands on that square.
+            var landingAfterEnemy = new Position(row + dr, column + dc);
+            if (landingAfterEnemy.IsInside && board[landingAfterEnemy] is null)
+                result.Add(landingAfterEnemy);
         }
         return result;
     }
+
+    private PieceColor? GetRuleWinner()
+    {
+        var white = Board.Pieces.Where(item => item.Piece.Color == PieceColor.White).ToList();
+        var black = Board.Pieces.Where(item => item.Piece.Color == PieceColor.Black).ToList();
+
+        if (white.Count > 1 && black.Count == 1 &&
+            white.All(item => !item.Piece.IsKing) && !black[0].Piece.IsKing)
+            return PieceColor.White;
+        if (black.Count > 1 && white.Count == 1 &&
+            black.All(item => !item.Piece.IsKing) && !white[0].Piece.IsKing)
+            return PieceColor.Black;
+
+        if (white.Count == 0) return PieceColor.Black;
+        if (black.Count == 0) return PieceColor.White;
+
+        return HasAnyLegalMove(CurrentPlayer) ? null :
+            (CurrentPlayer == PieceColor.White ? PieceColor.Black : PieceColor.White);
+    }
+
+    private bool HasAnyLegalMove(PieceColor color)
+    {
+        if (color != CurrentPlayer) return false;
+        return Board.Pieces.Any(item => item.Piece.Color == color &&
+            GetLegalMoves(item.Position).Count > 0);
+    }
+
+    private bool IsSinglePieceEachDraw()
+    {
+        var pieces = Board.Pieces.ToList();
+        return pieces.Count == 2 &&
+               pieces.Count(item => item.Piece.Color == PieceColor.White) == 1 &&
+               pieces.Count(item => item.Piece.Color == PieceColor.Black) == 1;
+    }
+
+    private bool IsPromotionRow(PieceColor color, int row) =>
+        (color == PieceColor.White && row == 0) ||
+        (color == PieceColor.Black && row == Board.Size - 1);
+
+    private static bool IsUnitDirection(int row, int column) =>
+        Math.Abs(row) + Math.Abs(column) == 1;
 
     private static IEnumerable<(int Row, int Column)> Directions(Piece piece)
     {
