@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private int _gameSessionVersion;
     private bool _botMatchPaused = true;
     private bool _botTurnInProgress;
+    private bool _isSelectingNewGame;
     private static readonly string SettingsPath = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "TurkishDraughts", "settings.json");
@@ -474,11 +475,14 @@ public partial class MainWindow : Window
     {
         // Останавливаем текущую автоматическую партию, пока открыто окно выбора.
         _gameSessionVersion++;
+        _isSelectingNewGame = true;
         var wasBotMatchRunning = _gameMode == 2 && !_botMatchPaused;
         _botMatchPaused = true;
 
         var selection = new ModeSelectionWindow(_gameMode) { Owner = this };
-        if (selection.ShowDialog() != true)
+        var accepted = selection.ShowDialog() == true;
+        _isSelectingNewGame = false;
+        if (!accepted)
         {
             _botMatchPaused = !wasBotMatchRunning;
             if (wasBotMatchRunning)
@@ -554,8 +558,8 @@ public partial class MainWindow : Window
             _botTurnInProgress = false;
             // Если во время ожидания был выбран другой режим или начата новая
             // партия, запускаем робота уже для актуального состояния игры.
-            if (_reviewIndex is null && !_game.IsGameOver && IsComputerTurn() &&
-                (_gameMode != 2 || !_botMatchPaused))
+            if (!_isSelectingNewGame && _reviewIndex is null && !_game.IsGameOver &&
+                IsComputerTurn() && (_gameMode != 2 || !_botMatchPaused))
                 await RunBotTurnsAsync();
         }
     }
