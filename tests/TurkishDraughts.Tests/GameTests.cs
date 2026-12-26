@@ -536,6 +536,70 @@ public sealed class GameTests
     }
 
     [Fact]
+    public void OnePieceEach_IsDrawEvenWhenOnePieceIsKing()
+    {
+        var game = new Game();
+        LoadPosition(game, """
+        {
+          "CurrentPlayer": 0,
+          "Pieces": [
+            { "Row": 4, "Column": 0, "Color": 0, "IsKing": true },
+            { "Row": 2, "Column": 7, "Color": 1, "IsKing": false }
+          ],
+          "History": []
+        }
+        """);
+
+        Assert.True(game.IsDraw);
+        Assert.True(game.IsGameOver);
+        Assert.Null(game.Winner);
+    }
+
+    [Fact]
+    public void PlayerWithNoLegalMoves_LosesEvenIfPiecesRemain()
+    {
+        var game = new Game();
+        var pieces = string.Join(",\n", Enumerable.Range(0, 8)
+            .Select(column => $"{{ \"Row\": 0, \"Column\": {column}, \"Color\": 0, \"IsKing\": false }}"));
+        LoadPosition(game, $"""
+        {
+          "CurrentPlayer": 0,
+          "Pieces": [
+            {{pieces}},
+            { "Row": 7, "Column": 7, "Color": 1, "IsKing": true }
+          ],
+          "History": []
+        }
+        """);
+
+        Assert.True(game.IsGameOver);
+        Assert.False(game.IsDraw);
+        Assert.Equal(PieceColor.Black, game.Winner);
+    }
+
+    [Fact]
+    public void BlackPlayerWithNoLegalMoves_LosesEvenIfPiecesRemain()
+    {
+        var game = new Game();
+        var pieces = string.Join(",\n", Enumerable.Range(0, 8)
+            .Select(column => $"{{ \"Row\": 7, \"Column\": {column}, \"Color\": 1, \"IsKing\": false }}"));
+        LoadPosition(game, $"""
+        {
+          "CurrentPlayer": 1,
+          "Pieces": [
+            {{pieces}},
+            { "Row": 0, "Column": 0, "Color": 0, "IsKing": true }
+          ],
+          "History": []
+        }
+        """);
+
+        Assert.True(game.IsGameOver);
+        Assert.False(game.IsDraw);
+        Assert.Equal(PieceColor.White, game.Winner);
+    }
+
+    [Fact]
     public void PlayersCanAgreeToDraw()
     {
         var game = new Game();
