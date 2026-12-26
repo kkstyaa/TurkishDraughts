@@ -397,7 +397,9 @@ public sealed class GameTests
         """);
 
         Assert.Contains(new Position(2, 3), game.GetLegalMoves(new Position(4, 3)));
-        Assert.Contains(new Position(6, 3), game.GetLegalMoves(new Position(4, 3)));
+        // Северный путь позволяет взять две шашки, поэтому южный путь
+        // с одним взятием запрещён правилом максимального боя.
+        Assert.DoesNotContain(new Position(6, 3), game.GetLegalMoves(new Position(4, 3)));
 
         Assert.True(game.TryMove(new Position(4, 3), new Position(2, 3), out var error), error);
 
