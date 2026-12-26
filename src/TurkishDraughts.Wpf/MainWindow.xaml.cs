@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -232,38 +233,88 @@ public partial class MainWindow : Window
     private async Task AnimateMoveAsync(Position from, Position to)
     {
         var sourceIndex = from.Row * Board.Size + from.Column;
+        var targetIndex = to.Row * Board.Size + to.Column;
         if (sourceIndex < 0 || sourceIndex >= BoardGrid.Children.Count ||
+            targetIndex < 0 || targetIndex >= BoardGrid.Children.Count ||
             BoardGrid.Children[sourceIndex] is not Button sourceButton ||
+            BoardGrid.Children[targetIndex] is not Button targetButton ||
             sourceButton.Content is not Grid pieceVisual)
             return;
 
-        // Двигаем только визуал шашки, а не кнопку-клетку:
-        // фон и границы клетки остаются на месте.
-        var translation = new TranslateTransform();
-        pieceVisual.RenderTransform = translation;
-        pieceVisual.RenderTransformOrigin = new Point(0.5, 0.5);
+        // A cell clips its content, so translating the piece inside the source
+        // button makes it disappear as soon as it leaves that cell. Move the
+        // actual visual into an adorner spanning the whole board instead.
+        var layer = AdornerLayer.GetAdornerLayer(BoardGrid);
+        if (layer is null)
+            return;
 
-        var horizontalDistance = (to.Column - from.Column) * sourceButton.ActualWidth;
-        var verticalDistance = (to.Row - from.Row) * sourceButton.ActualHeight;
-        var completion = new TaskCompletionSource();
+        var origin = sourceButton.TransformToAncestor(BoardGrid).Transform(new Point(0, 0));
+        var destination = targetButton.TransformToAncestor(BoardGrid).Transform(new Point(0, 0));
+        var bounds = new Rect(origin, new Size(sourceButton.ActualWidth, sourceButton.ActualHeight));
+        sourceButton.Content = null;
 
-        var xAnimation = new DoubleAnimation
+        var adorner = new MovingPieceAdorner(BoardGrid, pieceVisual, bounds);
+        layer.Add(adorner);
+
+        try
         {
-            To = horizontalDistance,
-            Duration = TimeSpan.FromMilliseconds(230),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        var yAnimation = new DoubleAnimation
+            var translation = new TranslateTransform();
+            pieceVisual.RenderTransform = translation;
+            pieceVisual.RenderTransformOrigin = new Point(0.5, 0.5);
+            var completion = new TaskCompletionSource();
+            var xAnimation = new DoubleAnimation(destination.X - origin.X,
+                TimeSpan.FromMilliseconds(320))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+            };
+            var yAnimation = new DoubleAnimation(destination.Y - origin.Y,
+                TimeSpan.FromMilliseconds(320))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+            };
+            yAnimation.Completed += (_, _) => completion.TrySetResult();
+            translation.BeginAnimation(TranslateTransform.XProperty, xAnimation);
+            translation.BeginAnimation(TranslateTransform.YProperty, yAnimation);
+            await completion.Task;
+        }
+        finally
         {
-            To = verticalDistance,
-            Duration = TimeSpan.FromMilliseconds(230),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
+            layer.Remove(adorner);
+            pieceVisual.BeginAnimation(OpacityProperty, null);
+            pieceVisual.RenderTransform = new ScaleTransform(1, 1);
+            targetButton.Content = pieceVisual;
+        }
+    }
 
-        yAnimation.Completed += (_, _) => completion.TrySetResult();
-        translation.BeginAnimation(TranslateTransform.XProperty, xAnimation);
-        translation.BeginAnimation(TranslateTransform.YProperty, yAnimation);
-        await completion.Task;
+    private sealed class MovingPieceAdorner : Adorner
+    {
+        private readonly VisualCollection _visuals;
+        private readonly Grid _piece;
+        private readonly Rect _bounds;
+
+        public MovingPieceAdorner(UIElement adornedElement, Grid piece, Rect bounds)
+            : base(adornedElement)
+        {
+            _piece = piece;
+            _bounds = bounds;
+            IsHitTestVisible = false;
+            _visuals = new VisualCollection(this) { piece };
+        }
+
+        protected override int VisualChildrenCount => _visuals.Count;
+        protected override Visual GetVisualChild(int index) => _visuals[index];
+
+        protected override Size MeasureOverride(Size constraint)
+        {
+            _piece.Measure(_bounds.Size);
+            return _bounds.Size;
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            _piece.Arrange(_bounds);
+            return finalSize;
+        }
     }
 
     private async Task AnimateCaptureAsync(Position capturedPosition)
