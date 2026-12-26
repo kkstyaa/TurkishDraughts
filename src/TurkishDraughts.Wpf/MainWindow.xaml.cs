@@ -538,6 +538,67 @@ public partial class MainWindow : Window
     private static string CellName(Position position) =>
         $"{(char)('A' + position.Column)}{Board.Size - position.Row}";
 
+    private void ExportHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (_game.History.Count == 0)
+        {
+            MessageBox.Show("В текущей партии пока нет ходов для экспорта.",
+                "Экспорт истории", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Filter = "Текстовый файл (*.txt)|*.txt",
+            FileName = "turkish-draughts-history.txt",
+            DefaultExt = ".txt",
+            AddExtension = true
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            var lines = new List<string>
+            {
+                "История партии — Турецкие шашки",
+                $"Дата экспорта: {DateTimeOffset.Now:dd.MM.yyyy HH:mm:ss}",
+                "",
+                "Ходы:"
+            };
+
+            for (var i = 0; i < _game.History.Count; i++)
+            {
+                var move = _game.History[i];
+                var playerName = move.Player == PieceColor.White ? "Белые" : "Чёрные";
+                var line = $"{i + 1}. {playerName}: {CellName(move.From)} → {CellName(move.To)}";
+
+                if (move.Captured is { } captured)
+                    line += $" (взята шашка на {CellName(captured)})";
+
+                var boardBeforeMove = _game.GetBoardAtHistoryIndex(i);
+                var movingPiece = boardBeforeMove[move.From];
+                if (movingPiece is { IsKing: false } &&
+                    ((movingPiece.Color == PieceColor.White && move.To.Row == 0) ||
+                     (movingPiece.Color == PieceColor.Black && move.To.Row == Board.Size - 1)))
+                    line += " (превращение в дамку)";
+
+                line += $" — {move.Timestamp.ToLocalTime():dd.MM.yyyy HH:mm:ss}";
+                lines.Add(line);
+            }
+
+            File.WriteAllLines(dialog.FileName, lines, System.Text.Encoding.UTF8);
+            MessageBox.Show("История партии успешно экспортирована.",
+                "Экспорт истории", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Не удалось экспортировать историю: {ex.Message}",
+                "Экспорт истории", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new SaveFileDialog { Filter = "Сохранение игры (*.json)|*.json", FileName = "turkish-draughts.json" };
