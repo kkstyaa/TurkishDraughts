@@ -386,6 +386,7 @@ public sealed class GameTests
             { "Row": 4, "Column": 3, "Color": 0, "IsKing": true },
             { "Row": 3, "Column": 3, "Color": 1, "IsKing": false },
             { "Row": 5, "Column": 3, "Color": 1, "IsKing": false },
+            { "Row": 2, "Column": 4, "Color": 1, "IsKing": false },
             { "Row": 0, "Column": 7, "Color": 1, "IsKing": false }
           ],
           "History": []
@@ -398,6 +399,7 @@ public sealed class GameTests
         Assert.True(game.TryMove(new Position(4, 3), new Position(2, 3), out var error), error);
 
         Assert.Equal(new Position(2, 3), game.ForcedCapturePosition);
+        Assert.Contains(new Position(2, 5), game.GetLegalMoves(new Position(2, 3)));
         Assert.DoesNotContain(new Position(6, 3), game.GetLegalMoves(new Position(2, 3)));
     }
 
