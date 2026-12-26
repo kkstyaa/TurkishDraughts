@@ -212,11 +212,7 @@ public partial class MainWindow : Window
         for (var i = 0; i < _game.History.Count; i++)
         {
             var move = _game.History[i];
-            var boardBeforeMove = _game.GetBoardAtHistoryIndex(i);
-            var piece = boardBeforeMove[move.From];
-            if (piece is { IsKing: false } &&
-                ((piece.Color == PieceColor.White && move.To.Row == 0) ||
-                 (piece.Color == PieceColor.Black && move.To.Row == Board.Size - 1)))
+            if (IsPromotionCompletedAtHistoryIndex(i, move))
                 promotions++;
         }
 
