@@ -346,14 +346,18 @@ public partial class MainWindow : Window
                     await AnimateCaptureAsync(captured);
                 await AnimateMoveAsync(from, position);
                 var movingPiece = _game.Board[from];
-                var promotes = movingPiece is { IsKing: false } &&
-                    ((movingPiece.Color == PieceColor.White && position.Row == 0) ||
-                     (movingPiece.Color == PieceColor.Black && position.Row == Board.Size - 1));
-                if (promotes)
-                    await AnimatePromotionAsync(from);
+                var wasKing = movingPiece?.IsKing ?? true;
                 if (!_game.TryMove(from, position, out var error))
+                {
                     MessageBox.Show(error ?? "Не удалось выполнить ход.", "Ход",
                         MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else if (!wasKing && movingPiece?.IsKing == true)
+                {
+                    // Подсветка превращения появляется только после завершения
+                    // всей цепочки взятий, когда движок действительно повысил шашку.
+                    await AnimatePromotionAsync(from);
+                }
             }
             finally
             {
@@ -569,16 +573,32 @@ public partial class MainWindow : Window
         return entries;
     }
 
+
+    private bool IsPromotionCompletedAtHistoryIndex(int historyIndex, MoveRecord move)
+    {
+        var boardBeforeMove = _game.GetBoardAtHistoryIndex(historyIndex);
+        var piece = boardBeforeMove[move.From];
+        if (piece is not { IsKing: false } ||
+            !((piece.Color == PieceColor.White && move.To.Row == 0) ||
+              (piece.Color == PieceColor.Black && move.To.Row == Board.Size - 1)))
+            return false;
+
+        if (historyIndex + 1 < _game.History.Count)
+        {
+            var next = _game.History[historyIndex + 1];
+            if (move.Captured is not null && next.Player == move.Player &&
+                next.From == move.To)
+                return false;
+        }
+        return true;
+    }
+
     private void AddMoveDetails(MoveRecord move, int historyIndex, List<string> details)
     {
         if (move.Captured is { } captured)
             details.Add($"взята шашка на {CellName(captured)}");
 
-        var boardBeforeMove = _game.GetBoardAtHistoryIndex(historyIndex);
-        var movingPiece = boardBeforeMove[move.From];
-        if (movingPiece is { IsKing: false } &&
-            ((movingPiece.Color == PieceColor.White && move.To.Row == 0) ||
-             (movingPiece.Color == PieceColor.Black && move.To.Row == Board.Size - 1)))
+        if (IsPromotionCompletedAtHistoryIndex(historyIndex, move))
             details.Add($"превращение в дамку на {CellName(move.To)}");
     }
 
@@ -624,11 +644,7 @@ public partial class MainWindow : Window
                 if (move.Captured is { } captured)
                     line += $" (взята шашка на {CellName(captured)})";
 
-                var boardBeforeMove = _game.GetBoardAtHistoryIndex(i);
-                var movingPiece = boardBeforeMove[move.From];
-                if (movingPiece is { IsKing: false } &&
-                    ((movingPiece.Color == PieceColor.White && move.To.Row == 0) ||
-                     (movingPiece.Color == PieceColor.Black && move.To.Row == Board.Size - 1)))
+                if (IsPromotionCompletedAtHistoryIndex(i, move))
                     line += " (превращение в дамку)";
 
                 line += $" — {move.Timestamp.ToLocalTime():dd.MM.yyyy HH:mm:ss}";
