@@ -495,6 +495,47 @@ public sealed class GameTests
     }
 
     [Fact]
+    public void MultipleSimpleBlackPiecesAgainstOneSimpleWhitePiece_WinsForBlack()
+    {
+        var game = new Game();
+        LoadPosition(game, """
+        {
+          "CurrentPlayer": 1,
+          "Pieces": [
+            { "Row": 2, "Column": 0, "Color": 1, "IsKing": false },
+            { "Row": 2, "Column": 2, "Color": 1, "IsKing": false },
+            { "Row": 5, "Column": 7, "Color": 0, "IsKing": false }
+          ],
+          "History": []
+        }
+        """);
+
+        Assert.True(game.IsGameOver);
+        Assert.False(game.IsDraw);
+        Assert.Equal(PieceColor.Black, game.Winner);
+    }
+
+    [Fact]
+    public void MultiplePiecesIncludingAKingAgainstOneSimplePiece_DoesNotTriggerSpecialWin()
+    {
+        var game = new Game();
+        LoadPosition(game, """
+        {
+          "CurrentPlayer": 0,
+          "Pieces": [
+            { "Row": 5, "Column": 0, "Color": 0, "IsKing": false },
+            { "Row": 5, "Column": 2, "Color": 0, "IsKing": true },
+            { "Row": 2, "Column": 7, "Color": 1, "IsKing": false }
+          ],
+          "History": []
+        }
+        """);
+
+        Assert.False(game.IsGameOver);
+        Assert.Null(game.Winner);
+    }
+
+    [Fact]
     public void PlayersCanAgreeToDraw()
     {
         var game = new Game();

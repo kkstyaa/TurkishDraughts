@@ -25,13 +25,13 @@ public partial class MainWindow : Window
     private int _gameSessionVersion;
     private bool _botMatchPaused = true;
     private bool _botTurnInProgress;
-    private bool _modeInitialized;
     private static readonly string SettingsPath = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "TurkishDraughts", "settings.json");
 
-    public MainWindow()
+    public MainWindow(int gameMode)
     {
+        _gameMode = gameMode;
         InitializeComponent();
         _game.StateChanged += (_, _) =>
         {
@@ -43,8 +43,18 @@ public partial class MainWindow : Window
         ThemeComboBox.SelectedIndex = _lightTheme ? 1 : 0;
         _settingsLoaded = true;
         ApplyTheme();
+        BotPauseButton.Visibility = _gameMode == 2 ? Visibility.Visible : Visibility.Collapsed;
+        BotPauseButton.Content = "Пауза роботов";
+        Title = $"Turkish Draughts — {GetModeName()}";
         RenderBoard();
-        _modeInitialized = true;
+        Loaded += async (_, _) =>
+        {
+            if (_gameMode == 2)
+            {
+                _botMatchPaused = false;
+                await RunBotTurnsAsync();
+            }
+        };
     }
 
     private readonly string?[] _renderedCellStates = new string?[Board.Size * Board.Size];
@@ -376,9 +386,11 @@ public partial class MainWindow : Window
             try
             {
                 var capturedPosition = FindCapturedPositionForAnimation(from, position);
+                // Сначала шашка плавно перемещается через поле взятия.
+                // Соперник остаётся видимым до прибытия атакующей шашки.
+                await AnimateMoveAsync(from, position);
                 if (capturedPosition is { } captured)
                     await AnimateCaptureAsync(captured);
-                await AnimateMoveAsync(from, position);
                 var movingPiece = _game.Board[from];
                 var wasKing = movingPiece?.IsKing ?? true;
                 if (!_game.TryMove(from, position, out var error))
@@ -460,38 +472,35 @@ public partial class MainWindow : Window
 
     private async void NewGame_Click(object sender, RoutedEventArgs e)
     {
-        _gameSessionVersion++;
-        _reviewIndex = null;
-        _selected = null;
-        _legalMoves = [];
-        _game.Reset();
-        if (_gameMode == 2)
-        {
-            _botMatchPaused = false;
-            BotPauseButton.Content = "Пауза роботов";
-            await RunBotTurnsAsync();
-        }
-    }
-
-    private async void GameMode_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_modeInitialized || GameModeComboBox is null)
+        var selection = new ModeSelectionWindow(_gameMode) { Owner = this };
+        if (selection.ShowDialog() != true)
             return;
 
-        _gameMode = GameModeComboBox.SelectedIndex;
         _gameSessionVersion++;
+        _gameMode = selection.SelectedMode;
         _reviewIndex = null;
         _selected = null;
         _legalMoves = [];
         _botMatchPaused = _gameMode != 2;
         BotPauseButton.Visibility = _gameMode == 2 ? Visibility.Visible : Visibility.Collapsed;
         BotPauseButton.Content = "Пауза роботов";
+        Title = $"Turkish Draughts — {GetModeName()}";
         _game.Reset();
         RenderBoard();
 
         if (_gameMode == 2)
+        {
+            _botMatchPaused = false;
             await RunBotTurnsAsync();
+        }
     }
+
+    private string GetModeName() => _gameMode switch
+    {
+        1 => "Игрок против робота",
+        2 => "Робот против робота",
+        _ => "Игрок против игрока"
+    };
 
     private async void BotPause_Click(object sender, RoutedEventArgs e)
     {
@@ -562,9 +571,9 @@ public partial class MainWindow : Window
             try
             {
                 var capturedPosition = FindCapturedPositionForAnimation(move.From, move.To);
+                await AnimateMoveAsync(move.From, move.To);
                 if (capturedPosition is { } captured)
                     await AnimateCaptureAsync(captured);
-                await AnimateMoveAsync(move.From, move.To);
 
                 var movingPiece = _game.Board[move.From];
                 var wasKing = movingPiece?.IsKing ?? true;
